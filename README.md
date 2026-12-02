@@ -8,4 +8,4 @@ It shows what needs chasing or invoicing, lets you tick Sent / Paid on one row o
 - **Install:** in Excel for the web, Home → Add-ins → More Add-ins → Upload My Add-in → choose `manifest.xml`.
 - **Full documentation:** propertybrain (private), the venue hire volume.
 
-Files: `taskpane.html` (the whole panel), `manifest.xml` (what Excel uploads), `assets/` (icons).
+Files: `taskpane.html` (a tiny launcher that opens the newest `app.html`, so updates are never stuck in a cache), `app.html` (the whole panel), `manifest.xml` (what Excel uploads), `assets/` (icons).

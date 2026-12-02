@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Hire Tracker</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+:root{
+  --bg:#f7f8f8;--surface:#fff;--ink:#16191a;--muted:#6b7375;--line:#e6e9e9;--teal:#146b6b;--teal-ink:#fff;--hover:rgba(20,107,107,.06);
+  --chase:#d23c55;--need:#2f6fc0;--wait:#d19a00;--paid:#2e8b47;--later:#a8b0b2;--check:#e0b800;--cxl:#c3c8c9;
+}
+body.dark{--bg:#1b1d1e;--surface:#232628;--ink:#eef1f1;--muted:#98a1a3;--line:#313638;--teal:#45b8b1;--teal-ink:#0d1f1f;--hover:rgba(69,184,177,.08);
+  --chase:#ff7088;--need:#6fa8ff;--wait:#f2c14e;--paid:#6fd185;--later:#6b7375;--check:#ffe066;--cxl:#4d5456}
+@media (prefers-color-scheme:dark){body:not(.light){--bg:#1b1d1e;--surface:#232628;--ink:#eef1f1;--muted:#98a1a3;--line:#313638;--teal:#45b8b1;--teal-ink:#0d1f1f;--hover:rgba(69,184,177,.08);
+  --chase:#ff7088;--need:#6fa8ff;--wait:#f2c14e;--paid:#6fd185;--later:#6b7375;--check:#ffe066;--cxl:#4d5456}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 12px 10px}
+.top{display:flex;align-items:center;gap:6px}
+h1{font-size:15px;font-weight:750;letter-spacing:-.02em;margin:0;flex:1;display:flex;align-items:center;gap:7px}
+.lt{font-size:12px;font-weight:600;color:var(--muted)}
+.live{width:7px;height:7px;border-radius:50%;background:var(--paid);animation:pulse 2.4s infinite}
+.live.off{background:var(--later);animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--paid) 55%,transparent)}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.hb{border:0;background:transparent;border-radius:8px;height:28px;padding:0 9px;cursor:pointer;font-weight:650;font-size:13px;color:var(--muted)}
+.hb:hover{background:var(--hover);color:var(--ink)}
+.hb[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg{display:flex;gap:2px;margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:2px}
+.seg button{flex:1;border:0;background:transparent;border-radius:8px;height:28px;font-size:12.5px;font-weight:650;color:var(--muted);cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg .n{opacity:.6;margin-left:3px;font-variant-numeric:tabular-nums}
+main{padding:2px 8px 90px}
+.empty{text-align:center;color:var(--muted);padding:48px 10px}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ghead{display:flex;align-items:center;gap:8px;padding:7px 12px;font-size:11.5px;color:var(--muted);background:var(--bg);border-top:1px solid var(--line);cursor:pointer}
+.ghead:first-child{border-top:0}
+.item+.item,.ghead+.item{border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 12px;cursor:pointer;min-height:44px}
+.row:hover{background:var(--hover)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.when{font-weight:650;font-variant-numeric:proportional-nums;white-space:nowrap;width:58px;flex:none;font-size:13px;color:var(--muted)}
+.who{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.cxl .who{text-decoration:line-through;color:var(--muted)}
+.tks{display:flex;gap:2px;flex:none}
+.tk{width:34px;border:0;background:transparent;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;padding:2px 0;color:var(--muted);border-radius:8px}
+.tk:hover{background:var(--hover)}
+.tk svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.tk:active svg{transform:scale(.88)}
+.tk i{font-style:normal;font-size:9px;font-weight:700;letter-spacing:.02em;line-height:1}
+.tk.on{color:var(--teal)}
+.tk.on svg circle{fill:var(--teal);stroke:var(--teal)}
+.tk.on svg path{stroke:var(--teal-ink);stroke-width:2}
+.ab.ok{border-color:var(--paid);color:var(--paid)}
+.cb{width:18px;height:18px;accent-color:var(--teal);margin:0;flex:none;cursor:pointer}
+.sel .row{background:color-mix(in srgb,var(--teal) 11%,transparent)}
+.det{display:grid;grid-template-rows:0fr;transition:grid-template-rows .22s cubic-bezier(.2,.8,.2,1)}
+.open .det{grid-template-rows:1fr}
+.det>div{overflow:hidden}
+.dl{padding:0 12px 12px 30px;font-size:12.5px;color:var(--muted);display:grid;gap:3px}
+.dl b{color:var(--ink);font-weight:600}
+.st{font-weight:700;color:var(--c)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 2px}
+.ab{border:1px solid var(--line);background:var(--bg);border-radius:8px;height:30px;padding:0 10px;font-weight:650;font-size:12.5px;cursor:pointer}
+.ab:hover{border-color:var(--teal)}
+.inv{display:flex;gap:6px;padding-top:4px}
+.inv input{flex:1;min-width:0;height:30px;border:1px solid var(--line);border-radius:8px;padding:0 9px;background:var(--bg)}
+.s-chase{--c:var(--chase)}.s-need{--c:var(--need)}.s-wait{--c:var(--wait)}.s-paid{--c:var(--paid)}.s-later{--c:var(--later)}.s-check{--c:var(--check)}.s-cxl{--c:var(--cxl)}
+/* bulk bar */
+.bar{position:fixed;left:8px;right:8px;bottom:8px;z-index:9;background:var(--ink);color:var(--bg);border-radius:14px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.25);
+  display:flex;flex-wrap:wrap;gap:6px;align-items:center;transform:translateY(130%);transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.bar.show{transform:none}
+.bar .cnt{font-weight:700;font-size:13px;padding:0 4px;flex:1 0 auto}
+.bar button{border:0;border-radius:9px;height:32px;padding:0 11px;font-weight:700;font-size:13px;cursor:pointer;background:color-mix(in srgb,var(--bg) 16%,transparent);color:var(--bg)}
+.bar button.pri{background:var(--teal);color:var(--teal-ink)}
+.bar .binv{display:flex;gap:6px;width:100%}
+.bar .binv input{flex:1;min-width:0;border-radius:9px;border:0;height:32px;padding:0 10px;background:var(--bg);color:var(--ink)}
+/* paste */
+.paste{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
+.paste textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--bg);resize:vertical;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace}
+.paste .hint{font-size:12px;color:var(--muted);margin:0 0 6px}
+.prev{margin-top:8px;display:grid;gap:6px}
+.pv{border:1px solid var(--line);border-radius:9px;padding:8px;font-size:12.5px}
+.pv .w{color:var(--chase);font-weight:600;margin-top:4px}
+.pv .ok{color:var(--paid);font-weight:600;margin-top:4px}
+.pick{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.pick button{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:4px 9px;cursor:pointer;font-weight:600;font-size:12px}
+.pick button[aria-pressed=true]{background:var(--teal);color:var(--teal-ink);border-color:var(--teal)}
+.actions{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+.btn{border:0;border-radius:9px;height:32px;padding:0 14px;font-weight:700;cursor:pointer;background:var(--teal);color:var(--teal-ink)}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:default}
+.toast{position:fixed;left:50%;bottom:12px;transform:translate(-50%,160%);z-index:20;background:var(--ink);color:var(--bg);border-radius:10px;padding:9px 12px;font-weight:600;font-size:13px;
+  display:flex;gap:12px;align-items:center;transition:transform .25s cubic-bezier(.2,.8,.2,1);max-width:calc(100% - 20px);white-space:nowrap}
+.toast.show{transform:translate(-50%,0)}
+.bar.show~.toast{bottom:112px}
+.toast span{overflow:hidden;text-overflow:ellipsis}
+.toast button{border:0;background:none;color:var(--teal);font-weight:800;cursor:pointer;padding:0}
+.err{background:color-mix(in srgb,var(--chase) 14%,transparent);color:var(--chase);border-radius:10px;padding:10px;margin-bottom:8px;font-weight:600}
+.outside{max-width:320px;margin:60px auto;text-align:center;color:var(--muted)}
+.outside b{display:block;color:var(--ink);font-size:16px;margin-bottom:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1><span class="live off" id="live" title="Connecting"></span><span class="lt" id="liveTxt">Connecting</span></h1>
+    <button class="hb" id="selBtn" aria-pressed="false" title="Show checkboxes to edit several at once">Select</button>
+    <button class="hb" id="addBtn" title="Paste new booking rows">+ Add</button>
+  </div>
+  <div class="seg" id="seg" role="toolbar" aria-label="Show"></div>
+</header>
+<main>
+  <div class="err" id="err" hidden></div>
+  <section class="paste" id="paste" hidden>
+    <p class="hint">Paste the booking row(s) Claude gives you (columns A to L, tab separated).</p>
+    <textarea id="pasteBox" spellcheck="false" placeholder="5 Dec 2026&#9;Hirer&#9;Contact&#9;…"></textarea>
+    <div class="prev" id="prev"></div>
+    <div class="actions">
+      <button class="btn ghost" id="pasteCancel">Cancel</button>
+      <button class="btn" id="pasteAdd" disabled>Add to register</button>
+    </div>
+  </section>
+  <div id="list"></div>
+</main>
+<div class="bar" id="bar" aria-live="polite">
+  <span class="cnt" id="cnt"></span>
+  <button class="pri" id="bSent">Sent</button>
+  <button class="pri" id="bPaid">Paid</button>
+  <button id="bInv">Invoice #</button>
+  <button id="bCxl">Cancel</button>
+  <div class="binv" id="invRow" hidden><input id="invIn" placeholder="Invoice number, e.g. 2031" inputmode="numeric"><button class="pri" id="invOk">Apply</button></div>
+</div>
+<div class="toast" id="toast"><span id="toastTxt"></span><button id="undoBtn" hidden>Undo</button></div>
+
+<script>
+(function(){
+"use strict";
+var TABLE = "tblHire";
+var COL = { date:"Date of Hire", hirer:"Hirer", contact:"Contact Name", room:"Room/s", time:"Booking Time", fee:"Total Hire Fee",
+  dSent:"Deposit Invoice Sent", dPaid:"Deposit Paid", bSent:"Balance Invoice Sent", bPaid:"Balance Paid",
+  inv:"Invoice #", cxl:"Cancelled", status:"Status" };
+var OPT = { email:"Email", phone:"Phone Number" }; // used if present
+var ST = {
+  "Chase payment":   {k:"chase", label:"Chase",          order:0},
+  "Invoice needed":  {k:"need",  label:"Invoice needed", order:1},
+  "Check date":      {k:"check", label:"Check date",     order:2},
+  "Awaiting payment":{k:"wait",  label:"Awaiting",       order:3},
+  "Not yet due":     {k:"later", label:"Not yet due",    order:4},
+  "Paid":            {k:"paid",  label:"Paid",           order:5},
+  "Cancelled":       {k:"cxl",   label:"Cancelled",      order:6}
+};
+var VIEWS = [
+  {id:"todo", label:"To do",   match:function(s){return s!=="Paid"&&s!=="Cancelled";}},
+  {id:"done", label:"Done",    match:function(s){return s==="Paid"||s==="Cancelled";}},
+  {id:"all",  label:"All",     match:function(){return true;}}
+];
+var state = { headers:[], idx:{}, rows:[], view:"todo", sel:{}, selecting:false, open:null, statusFormula:null, undo:null, busy:false };
+var $ = function(id){return document.getElementById(id);};
+
+/* ---------- dates ---------- */
+var DAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"], MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+function serialToDate(s){ return new Date(Date.UTC(1899,11,30) + Math.round(s)*86400000); }
+function dateToSerial(y,m,d){ return Math.round((Date.UTC(y,m-1,d)-Date.UTC(1899,11,30))/86400000); }
+function fmt(s, withYear){
+  if (typeof s !== "number") return String(s||"No date");
+  var d = serialToDate(s); return DAYS[d.getUTCDay()]+" "+d.getUTCDate()+" "+MON[d.getUTCMonth()]+(withYear?" "+d.getUTCFullYear():"");
+}
+function valid(y,m,d){ var t=new Date(Date.UTC(y,m-1,d)); return t.getUTCFullYear()===y&&t.getUTCMonth()===m-1&&t.getUTCDate()===d; }
+/* returns {options:[serial...]} : 1 option = unambiguous, 2 = ask, 0 = unreadable */
+function parseDate(txt){
+  txt = String(txt||"").trim();
+  var m = txt.match(/^(\d{1,2})\s+([A-Za-z]{3,})\.?\s+(\d{2}|\d{4})$/);
+  if (m){ var mi = MON.map(function(x){return x.toLowerCase();}).indexOf(m[2].slice(0,3).toLowerCase());
+    var y = m[3].length===2?2000+ +m[3]:+m[3]; if (mi>=0 && valid(y,mi+1,+m[1])) return {options:[dateToSerial(y,mi+1,+m[1])]}; return {options:[]}; }
+  m = txt.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2}|\d{4})$/);
+  if (m){ var a=+m[1], b=+m[2], yy=m[3].length===2?2000+ +m[3]:+m[3], out=[];
+    if (valid(yy,a,b)) out.push(dateToSerial(yy,a,b));          // month/day (the register's old format)
+    if (a!==b && valid(yy,b,a)) out.push(dateToSerial(yy,b,a)); // day/month (Australian)
+    return {options:out}; }
+  m = txt.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m && valid(+m[1],+m[2],+m[3])) return {options:[dateToSerial(+m[1],+m[2],+m[3])]};
+  return {options:[]};
+}
+
+/* ---------- Excel ---------- */
+function setLive(on, txt){ var l=$("live"); l.classList.toggle("off",!on); l.title = txt; $("liveTxt").textContent = txt; }
+function showErr(msg){ var e=$("err"); e.textContent = msg; e.hidden = !msg; }
+
+function load(){
+  return Excel.run(function(ctx){
+    var t = ctx.workbook.tables.getItem(TABLE);
+    var h = t.getHeaderRowRange().load("values");
+    var b = t.getDataBodyRange().load("values");
+    var sf = t.columns.getItem(COL.status).getDataBodyRange().load("formulas");
+    return ctx.sync().then(function(){
+      state.headers = h.values[0].map(function(x){return String(x).trim();});
+      state.idx = {}; state.headers.forEach(function(name,i){ state.idx[name]=i; });
+      var missing = Object.keys(COL).filter(function(k){ return !(COL[k] in state.idx); }).map(function(k){return COL[k];});
+      if (missing.length) throw new Error("The register is missing column(s): "+missing.join(", "));
+      state.statusFormula = (sf.formulas[0]||[])[0] || state.statusFormula;
+      var I = state.idx;
+      state.rows = b.values.map(function(v,i){
+        return { i:i, date:v[I[COL.date]], hirer:String(v[I[COL.hirer]]||""), contact:String(v[I[COL.contact]]||""),
+          room:String(v[I[COL.room]]||""), time:String(v[I[COL.time]]||""), fee:String(v[I[COL.fee]]===""?"":v[I[COL.fee]]),
+          dSent:v[I[COL.dSent]]===true, dPaid:v[I[COL.dPaid]]===true, bSent:v[I[COL.bSent]]===true, bPaid:v[I[COL.bPaid]]===true,
+          inv:String(v[I[COL.inv]]||"").trim(), cxl:v[I[COL.cxl]]===true, status:String(v[I[COL.status]]||""),
+          email: OPT.email in I ? String(v[I[OPT.email]]||"").trim() : "", phone: OPT.phone in I ? String(v[I[OPT.phone]]||"").trim() : "" };
+      }).filter(function(r){ return r.hirer.trim()!==""; });
+      // drop selections whose row no longer matches
+      Object.keys(state.sel).forEach(function(k){ var s=state.sel[k], r=state.rows[s.i];
+        if (!r || r.hirer!==s.hirer || r.date!==s.date) delete state.sel[k]; });
+      showErr("");
+      render();
+    });
+  }).catch(function(e){ showErr(e.message||String(e)); setLive(false,"Offline"); });
+}
+
+var reloadTimer=null;
+function scheduleReload(){ clearTimeout(reloadTimer); reloadTimer=setTimeout(function(){ if(!state.busy) load(); }, 350); }
+
+function watch(){
+  return Excel.run(function(ctx){
+    var t = ctx.workbook.tables.getItem(TABLE);
+    t.onChanged.add(function(){ scheduleReload(); return Promise.resolve(); });
+    return ctx.sync();
+  }).then(function(){ setLive(true,"Live"); })
+    .catch(function(){ setLive(true,"Live (polling)"); });
+}
+
+/* Write values to rows, after checking each row is still the one we think it is
+   (someone may have sorted or inserted rows since we last read). */
+function writeRows(targets, colName, valueFn){
+  state.busy = true;
+  return Excel.run(function(ctx){
+    var t = ctx.workbook.tables.getItem(TABLE);
+    var body = t.getDataBodyRange().load("values");
+    return ctx.sync().then(function(){
+      var I = state.idx, c = I[colName], before=[];
+      targets.forEach(function(r){
+        var v = body.values[r.i];
+        if (!v || String(v[I[COL.hirer]])!==r.hirer || v[I[COL.date]]!==r.date)
+          throw new Error("The register changed while you were working (rows moved). Refreshed: please select again.");
+      });
+      targets.forEach(function(r){
+        before.push({r:r, col:colName, val:body.values[r.i][c]});
+        body.getCell(r.i, c).values = [[ valueFn(r) ]];
+      });
+      return ctx.sync().then(function(){ return before; });
+    });
+  }).finally(function(){ state.busy=false; });
+}
+
+function restore(before){
+  state.busy = true;
+  return Excel.run(function(ctx){
+    var body = ctx.workbook.tables.getItem(TABLE).getDataBodyRange();
+    before.forEach(function(b){ body.getCell(b.r.i, state.idx[b.col]).values = [[b.val]]; });
+    return ctx.sync();
+  }).finally(function(){ state.busy=false; });
+}
+
+function selectInSheet(r){
+  Excel.run(function(ctx){ ctx.workbook.tables.getItem(TABLE).getDataBodyRange().getRow(r.i).select(); return ctx.sync(); })
+    .catch(function(){});
+}
+
+/* ---------- render ---------- */
+function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
+function key(r){ return r.i+"|"+r.hirer+"|"+r.date; }
+var ICON_SENT = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M12 17V7.5M7.8 11.5 12 7.3l4.2 4.2"/></svg>';
+var ICON_PAID = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M14.9 8.6c-.5-.9-1.6-1.4-2.9-1.4-1.7 0-2.9.9-2.9 2.2 0 3 6 1.6 6 4.6 0 1.4-1.3 2.3-3.1 2.3-1.4 0-2.6-.6-3.1-1.6M12 5.6v1.6M12 16.3v1.9"/></svg>';
+function phoneText(p){ p=String(p||"").replace(/^[*^]\s*/,"").replace(/\s+/g,""); 
+  if (/^04\d{8}$/.test(p)) return p.slice(0,4)+" "+p.slice(4,7)+" "+p.slice(7);
+  if (/^0\d{9}$/.test(p)) return p.slice(0,2)+" "+p.slice(2,6)+" "+p.slice(6);
+  return p; }
+function copyText(t, btn){
+  function done(){ var o=btn.textContent; btn.textContent="Copied"; btn.classList.add("ok"); setTimeout(function(){ btn.textContent=o; btn.classList.remove("ok"); },1400); }
+  function fallback(){ var ta=document.createElement("textarea"); ta.value=t; ta.setAttribute("readonly",""); ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select(); var ok=false; try{ ok=document.execCommand("copy"); }catch(e){} document.body.removeChild(ta);
+    if (ok) done(); else toast(t); }   // last resort: show it so it can be copied by hand
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+}
+function shortDate(s){ if (typeof s!=="number") return "No date"; var d=serialToDate(s); return d.getUTCDate()+" "+MON[d.getUTCMonth()]; }
+function money(f){ f=String(f||"").trim(); if(!f) return ""; return /^\d/.test(f) ? "$"+f : f; }
+
+function render(){
+  var seg = $("seg"); seg.innerHTML = "";
+  VIEWS.forEach(function(v){
+    var n = state.rows.filter(function(r){ return v.match(r.status); }).length;
+    var b = document.createElement("button"); b.setAttribute("aria-pressed", String(state.view===v.id));
+    b.innerHTML = esc(v.label)+(v.id==="todo"&&n?'<span class="n">'+n+'</span>':"");
+    b.onclick = function(){ state.view=v.id; state.sel={}; state.open=null; render(); };
+    seg.appendChild(b);
+  });
+
+  var view = VIEWS.filter(function(v){return v.id===state.view;})[0];
+  var rows = state.rows.filter(function(r){ return view.match(r.status); });
+  var past = state.view==="done"||state.view==="all";
+  rows.sort(function(a,b){
+    var oa=(ST[a.status]||{order:9}).order, ob=(ST[b.status]||{order:9}).order;
+    if (state.view==="todo" && oa!==ob) return oa-ob; // chase first, then invoice needed, then waiting
+    var da=typeof a.date==="number"?a.date:1e9, db=typeof b.date==="number"?b.date:1e9;
+    return past ? db-da : da-db;
+  });
+
+  var list = $("list"); list.innerHTML = "";
+  if (!rows.length){ list.innerHTML = '<div class="empty">'+(state.view==="todo"?"All invoiced and paid.":"Nothing here.")+'</div>'; renderBar(); return; }
+  var box = document.createElement("div"); box.className="list";
+
+  // in Select mode, rows that share an invoice get a header to tick the whole invoice at once
+  var shown = {}, done = {};
+  rows.forEach(function(r){
+    if (done[key(r)]) return;
+    if (state.selecting && r.inv && !shown[r.inv+"|"+r.hirer]){
+      var grp = rows.filter(function(x){ return x.inv===r.inv && x.hirer===r.hirer; });
+      if (grp.length>1){
+        shown[r.inv+"|"+r.hirer]=1;
+        // keep the invoice's sessions together under their header
+        box.appendChild(groupHeader(r, grp));
+        grp.forEach(function(x){ done[key(x)]=1; box.appendChild(item(x)); });
+        return;
+      }
+    }
+    box.appendChild(item(r));
+  });
+  list.appendChild(box);
+  renderBar();
+}
+function groupHeader(r, grp){
+  {
+        var all = grp.every(function(x){return state.sel[key(x)];});
+        var h = document.createElement("label"); h.className="ghead";
+        h.innerHTML = '<input type="checkbox" class="cb" '+(all?"checked":"")+'><span>'+esc(r.inv)+' · '+esc(r.hirer)+' · '+grp.length+' sessions</span>';
+        h.querySelector("input").onchange = function(e){ grp.forEach(function(x){ if(e.target.checked) state.sel[key(x)]={i:x.i,hirer:x.hirer,date:x.date}; else delete state.sel[key(x)]; }); render(); };
+        return h;
+  }
+}
+
+function item(r){
+  var s = ST[r.status]||{k:"later",label:r.status||"?"}, k = key(r), sent = r.bSent||r.dSent;
+  var el = document.createElement("div");
+  el.className = "item s-"+s.k+(state.sel[k]?" sel":"")+(state.open===k?" open":"")+(r.cxl?" cxl":"");
+  el.innerHTML =
+    '<div class="row">'+
+      (state.selecting ? '<input type="checkbox" class="cb" aria-label="Select" '+(state.sel[k]?"checked":"")+'>' : '<span class="dot" title="'+esc(s.label)+'"></span>')+
+      '<span class="when">'+esc(shortDate(r.date))+'</span>'+
+      '<span class="who">'+esc(r.hirer)+'</span>'+
+      '<span class="tks"><button class="tk'+(sent?" on":"")+'" data-t="sent" title="Invoice sent" aria-pressed="'+sent+'">'+ICON_SENT+'<i>Sent</i></button>'+
+      '<button class="tk'+(r.bPaid?" on":"")+'" data-t="paid" title="Paid" aria-pressed="'+r.bPaid+'">'+ICON_PAID+'<i>Paid</i></button></span>'+
+    '</div>'+
+    '<div class="det"><div><div class="dl">'+
+      '<span class="st">'+esc(s.label)+'</span>'+
+      '<span><b>'+esc(fmt(r.date,true))+'</b>'+(r.time?' · '+esc(r.time):"")+'</span>'+
+      (r.room?'<span>'+esc(r.room)+'</span>':"")+
+      '<span>'+[money(r.fee), r.inv?("Invoice "+esc(r.inv)):"No invoice # yet"].filter(Boolean).join(" · ")+'</span>'+
+      (r.contact&&r.contact!=="-"?'<span>'+esc(r.contact)+'</span>':"")+
+      ((r.phone&&r.phone!=="-")||(r.email&&r.email!=="-") ? '<div class="acts">'+
+        (r.phone&&r.phone!=="-"?'<button class="ab" data-a="cphone">Copy phone</button>':"")+
+        (r.email&&r.email!=="-"?'<button class="ab" data-a="cemail">Copy email</button>':"")+'</div>' : "")+
+      '<div class="acts"><button class="ab" data-a="inv">Invoice #</button><button class="ab" data-a="cxl">'+(r.cxl?"Restore booking":"Cancel booking")+'</button><button class="ab" data-a="sheet">Show in sheet</button></div>'+
+      '<div class="inv" hidden><input placeholder="Invoice number" inputmode="numeric"><button class="ab" data-a="invok">Apply</button></div>'+
+    '</div></div></div>';
+  var row = el.querySelector(".row");
+  row.onclick = function(){
+    if (state.selecting) { toggle(r, !state.sel[k]); return; }
+    state.open = state.open===k ? null : k;
+    Array.prototype.forEach.call(document.querySelectorAll(".item.open"), function(o){ if(o!==el) o.classList.remove("open"); });
+    el.classList.toggle("open", state.open===k);
+  };
+  var cb = el.querySelector(".cb"); if (cb){ cb.onclick=function(e){e.stopPropagation();}; cb.onchange=function(){ toggle(r, cb.checked); }; }
+  Array.prototype.forEach.call(el.querySelectorAll(".tk"), function(b){ b.onclick=function(e){ e.stopPropagation(); quickTick(r, b.dataset.t); }; });
+  var invBox = el.querySelector(".inv"), invIn = invBox.querySelector("input");
+  function applyOne(){ var v=invIn.value.trim().replace(/^#?\s*/,""); if(!v) return;
+    runCols([r], "Invoice #"+v, [{col:COL.inv, fn:function(){return "#"+v;}},{col:COL.bSent, fn:function(){return true;}}]); }
+  el.querySelector('[data-a=inv]').onclick = function(){ invBox.hidden=!invBox.hidden; if(!invBox.hidden){ invIn.value=r.inv.replace(/^#/,""); invIn.focus(); } };
+  el.querySelector('[data-a=invok]').onclick = applyOne;
+  invIn.onkeydown = function(e){ if(e.key==="Enter") applyOne(); };
+  el.querySelector('[data-a=cxl]').onclick = function(){ var on=!r.cxl; runCols([r], on?"Booking cancelled":"Booking restored", [{col:COL.cxl, fn:function(){return on;}}]); };
+  el.querySelector('[data-a=sheet]').onclick = function(){ selectInSheet(r); };
+  var cp = el.querySelector('[data-a=cphone]'); if (cp) cp.onclick = function(){ copyText(phoneText(r.phone), cp); };
+  var ce = el.querySelector('[data-a=cemail]'); if (ce) ce.onclick = function(){ copyText(r.email, ce); };
+  return el;
+}
+
+/* one tap on a row's S / P */
+function quickTick(r, which){
+  var cols;
+  if (which==="sent") { var on = !(r.bSent||r.dSent); cols = [{col:COL.bSent, fn:function(){return on;}}];
+    if (!on && r.dSent) cols.push({col:COL.dSent, fn:function(){return false;}});
+    runCols([r], shortDate(r.date)+" "+r.hirer+": "+(on?"sent":"not sent"), cols); }
+  else { var on2 = !r.bPaid;
+    cols = on2 ? [{col:COL.bSent,fn:function(){return true;}},{col:COL.bPaid,fn:function(){return true;}}] : [{col:COL.bPaid,fn:function(){return false;}}];
+    runCols([r], shortDate(r.date)+" "+r.hirer+": "+(on2?"paid":"not paid"), cols); }
+}
+function runCols(rows, label, cols){
+  var all=[], chain=Promise.resolve();
+  cols.forEach(function(c){ chain = chain.then(function(){ return writeRows(rows, c.col, c.fn).then(function(b){ all=all.concat(b); }); }); });
+  return chain.then(load).then(function(){ toast(label, all); }).catch(function(e){ showErr(e.message||String(e)); load(); });
+}
+function toggle(r,on){ if(on) state.sel[key(r)]={i:r.i,hirer:r.hirer,date:r.date}; else delete state.sel[key(r)]; render(); }
+function selected(){ return Object.keys(state.sel).map(function(k){ var s=state.sel[k];
+  return state.rows.filter(function(r){ return r.i===s.i && r.hirer===s.hirer && r.date===s.date; })[0]; }).filter(Boolean); }
+
+function renderBar(){
+  var sel = selected(), n = sel.length, bar = $("bar");
+  bar.classList.toggle("show", state.selecting && n>0);
+  if (!n){ $("invRow").hidden = true; return; }
+  $("cnt").textContent = n+" selected";
+  $("bSent").textContent = sel.every(function(r){return r.bSent;}) ? "Unsend" : "Sent";
+  $("bPaid").textContent = sel.every(function(r){return r.bPaid;}) ? "Unpay" : "Paid";
+  $("bCxl").textContent = sel.every(function(r){return r.cxl;}) ? "Restore" : "Cancel";
+}
+$("selBtn").onclick = function(){ state.selecting=!state.selecting; state.sel={}; state.open=null;
+  $("selBtn").setAttribute("aria-pressed", String(state.selecting)); $("selBtn").textContent = state.selecting?"Done":"Select"; render(); };
+
+/* ---------- actions ---------- */
+var toastTimer=null;
+function toast(msg, undo){
+  $("toastTxt").textContent = msg; $("undoBtn").hidden = !undo; state.undo = undo||null;
+  $("toast").classList.add("show"); clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ $("toast").classList.remove("show"); state.undo=null; }, undo?8000:3000);
+}
+$("undoBtn").onclick = function(){ var u=state.undo; if(!u) return; state.undo=null; $("toast").classList.remove("show");
+  restore(u).then(load).then(function(){ toast("Undone"); }).catch(function(e){ showErr(e.message); }); };
+
+function bulk(label, cols){ // cols: [{col, fn}]
+  var sel = selected(); if(!sel.length) return;
+  state.sel = {};
+  runCols(sel, label+" · "+sel.length+" row"+(sel.length>1?"s":""), cols);
+}
+$("bSent").onclick = function(){ var on = !selected().every(function(r){return r.bSent;});
+  bulk(on?"Marked sent":"Unmarked sent", [{col:COL.bSent, fn:function(){return on;}}]); };
+$("bPaid").onclick = function(){ var on = !selected().every(function(r){return r.bPaid;});
+  bulk(on?"Marked paid":"Unmarked paid", on ? [{col:COL.bSent,fn:function(){return true;}},{col:COL.bPaid,fn:function(){return true;}}]
+                                          : [{col:COL.bPaid,fn:function(){return false;}}]); };
+$("bCxl").onclick = function(){ var on = !selected().every(function(r){return r.cxl;});
+  bulk(on?"Cancelled":"Restored", [{col:COL.cxl, fn:function(){return on;}}]); };
+$("bInv").onclick = function(){ var row=$("invRow"); row.hidden=!row.hidden; if(!row.hidden){ $("invIn").value=""; $("invIn").focus(); } };
+function applyInv(){ var v = $("invIn").value.trim().replace(/^#?\s*/,""); if(!v) return; $("invRow").hidden=true;
+  bulk("Invoice #"+v, [{col:COL.inv, fn:function(){return "#"+v;}},{col:COL.bSent, fn:function(){return true;}}]); }
+$("invOk").onclick = applyInv;
+$("invIn").onkeydown = function(e){ if(e.key==="Enter") applyInv(); if(e.key==="Escape") $("invRow").hidden=true; };
+
+/* ---------- paste ---------- */
+var parsed = [];
+$("addBtn").onclick = function(){ var p=$("paste"); p.hidden=!p.hidden; if(!p.hidden) $("pasteBox").focus(); };
+$("pasteCancel").onclick = function(){ $("paste").hidden=true; $("pasteBox").value=""; parsed=[]; renderPreview(); };
+$("pasteBox").oninput = function(){
+  parsed = $("pasteBox").value.split(/\r?\n/).filter(function(l){return l.trim();}).map(function(l){
+    var c = l.split("\t"); while(c.length<12) c.push("");
+    var pd = parseDate(c[0]);
+    return { cells:c.slice(0,12), opts:pd.options, pick: pd.options.length===1?pd.options[0]:null, raw:c[0] };
+  });
+  renderPreview();
+};
+function renderPreview(){
+  var box = $("prev"); box.innerHTML="";
+  parsed.forEach(function(p, n){
+    var d = document.createElement("div"); d.className="pv";
+    var cols = p.cells.filter(function(x){return x!=="";}).length;
+    var html = '<b>'+esc(p.cells[1]||"(no hirer)")+'</b> · '+esc(p.cells[5]||"")+' · '+esc(p.cells[6]||"")+(p.cells[9]?' · $'+esc(p.cells[9]):"");
+    if (!p.opts.length) html += '<div class="w">Can’t read the date “'+esc(p.raw)+'”. Use a format like 5 Dec 2026.</div>';
+    else if (p.opts.length===2){
+      html += '<div class="w">“'+esc(p.raw)+'” could be either. Which is it?</div><div class="pick">'+
+        p.opts.map(function(o){ return '<button aria-pressed="'+(p.pick===o)+'" data-o="'+o+'">'+fmt(o,true)+'</button>'; }).join("")+'</div>';
+    } else html += '<div class="ok">'+fmt(p.pick,true)+'</div>';
+    if (p.cells[1] && p.pick!=null){
+      var dup = state.rows.filter(function(r){ return r.date===p.pick && r.hirer.trim().toLowerCase()===p.cells[1].trim().toLowerCase() && !r.cxl; });
+      if (dup.length) html += '<div class="w">Already in the register for this date. Adding will create a duplicate.</div>';
+    }
+    if (cols<6) html += '<div class="w">Only '+cols+' columns found. Is this the tab-separated row?</div>';
+    d.innerHTML = html;
+    Array.prototype.forEach.call(d.querySelectorAll(".pick button"), function(b){ b.onclick=function(){ p.pick=+b.dataset.o; renderPreview(); }; });
+    box.appendChild(d);
+  });
+  $("pasteAdd").disabled = !parsed.length || parsed.some(function(p){ return p.pick==null || !p.cells[1]; });
+}
+$("pasteAdd").onclick = function(){
+  var btn=$("pasteAdd"); btn.disabled=true; state.busy=true;
+  var n = state.headers.length, I=state.idx;
+  var colNames = ["Date of Hire","Hirer","Contact Name","Email","Phone Number","Room/s","Booking Time","Required Equipment","Additional Notes","Total Hire Fee","Deposit Amount","Balance Amount"];
+  Excel.run(function(ctx){
+    var t = ctx.workbook.tables.getItem(TABLE);
+    var vals = parsed.map(function(p){
+      var row = new Array(n).fill("");
+      p.cells.forEach(function(v,k){ var ci = I[colNames[k]]; if(ci===undefined) return;
+        if (k===0) { row[ci]=p.pick; return; }
+        // only the three fee columns become numbers; everything else (phone numbers!) stays text
+        var num = k>=9 && /^-?\d+(\.\d+)?$/.test(v.trim()); row[ci] = num ? +v.trim() : v; });
+      [COL.dSent,COL.dPaid,COL.bSent,COL.bPaid,COL.cxl].forEach(function(c){ row[I[c]] = false; });
+      row[I[COL.status]] = null;
+      return row;
+    });
+    var cnt = t.getDataBodyRange().load("rowCount");
+    return ctx.sync().then(function(){
+      var start = cnt.rowCount;
+      t.rows.add(null, vals);
+      var body = t.getDataBodyRange();
+      for (var k=0;k<vals.length;k++){
+        body.getCell(start+k, I[COL.date]).numberFormat = [["ddd d mmm yy"]];
+        if (state.statusFormula) body.getCell(start+k, I[COL.status]).formulas = [[state.statusFormula]];
+      }
+      return ctx.sync();
+    });
+  }).then(function(){
+    var m = parsed.length; parsed=[]; $("pasteBox").value=""; renderPreview(); $("paste").hidden=true;
+    state.busy=false; return load().then(function(){ toast("Added "+m+" booking"+(m>1?"s":"")); });
+  }).catch(function(e){ state.busy=false; btn.disabled=false; showErr(e.message||String(e)); });
+};
+
+/* ---------- start ---------- */
+Office.onReady(function(info){
+  if (!info || !info.host) { // opened as a plain web page: nothing to show, and no data to reach
+    document.querySelector("main").innerHTML = '<div class="outside"><b>Hire Tracker</b>This panel only works inside the venue hire register in Excel. It holds no data of its own.</div>';
+    document.querySelector(".seg").hidden = true; $("selBtn").hidden = true; $("addBtn").hidden = true; return;
+  }
+  try{ var th = Office.context.officeTheme; if (th && th.bodyBackgroundColor){
+    var hex=th.bodyBackgroundColor.replace("#",""); var lum=(parseInt(hex.substr(0,2),16)*299+parseInt(hex.substr(2,2),16)*587+parseInt(hex.substr(4,2),16)*114)/1000;
+    document.body.classList.toggle("dark", lum<128); document.body.classList.toggle("light", lum>=128); } }catch(e){}
+  load().then(watch);
+  setInterval(function(){ if(!state.busy && !document.hidden) load(); }, 60000); // safety net
+});
+window.__hireTracker = { parseDate:parseDate, state:state, load:load };
+})();
+</script>
+</body>
+</html>
