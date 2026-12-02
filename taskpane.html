@@ -22,6 +22,7 @@ button,input,textarea{font:inherit;color:inherit}
 header{position:sticky;top:0;z-index:5;background:var(--bg);padding:12px 12px 10px}
 .top{display:flex;align-items:center;gap:6px}
 h1{font-size:15px;font-weight:750;letter-spacing:-.02em;margin:0;flex:1;display:flex;align-items:center;gap:7px}
+.lt{font-size:12px;font-weight:600;color:var(--muted)}
 .live{width:7px;height:7px;border-radius:50%;background:var(--paid);animation:pulse 2.4s infinite}
 .live.off{background:var(--later);animation:none}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--paid) 55%,transparent)}70%{box-shadow:0 0 0 6px transparent}100%{box-shadow:0 0 0 0 transparent}}
@@ -38,16 +39,22 @@ main{padding:2px 8px 90px}
 .ghead{display:flex;align-items:center;gap:8px;padding:7px 12px;font-size:11.5px;color:var(--muted);background:var(--bg);border-top:1px solid var(--line);cursor:pointer}
 .ghead:first-child{border-top:0}
 .item+.item,.ghead+.item{border-top:1px solid var(--line)}
-.row{display:flex;align-items:center;gap:10px;padding:11px 12px;cursor:pointer;min-height:44px}
+.row{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 12px;cursor:pointer;min-height:44px}
 .row:hover{background:var(--hover)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
 .when{font-weight:650;font-variant-numeric:proportional-nums;white-space:nowrap;width:58px;flex:none;font-size:13px;color:var(--muted)}
 .who{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
 .cxl .who{text-decoration:line-through;color:var(--muted)}
-.tks{display:flex;gap:4px;flex:none}
-.tk{width:24px;height:24px;border-radius:7px;border:1.5px solid var(--line);background:transparent;cursor:pointer;display:grid;place-items:center;padding:0;color:var(--muted);font-size:10.5px;font-weight:800}
-.tk:hover{border-color:var(--teal)}
-.tk.on{background:var(--teal);border-color:var(--teal);color:var(--teal-ink)}
+.tks{display:flex;gap:2px;flex:none}
+.tk{width:34px;border:0;background:transparent;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px;padding:2px 0;color:var(--muted);border-radius:8px}
+.tk:hover{background:var(--hover)}
+.tk svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.tk:active svg{transform:scale(.88)}
+.tk i{font-style:normal;font-size:9px;font-weight:700;letter-spacing:.02em;line-height:1}
+.tk.on{color:var(--teal)}
+.tk.on svg circle{fill:var(--teal);stroke:var(--teal)}
+.tk.on svg path{stroke:var(--teal-ink);stroke-width:2}
+.ab.ok{border-color:var(--paid);color:var(--paid)}
 .cb{width:18px;height:18px;accent-color:var(--teal);margin:0;flex:none;cursor:pointer}
 .sel .row{background:color-mix(in srgb,var(--teal) 11%,transparent)}
 .det{display:grid;grid-template-rows:0fr;transition:grid-template-rows .22s cubic-bezier(.2,.8,.2,1)}
@@ -101,7 +108,7 @@ main{padding:2px 8px 90px}
 <body>
 <header>
   <div class="top">
-    <h1><span class="live off" id="live" title="Connecting"></span>Hire Tracker</h1>
+    <h1><span class="live off" id="live" title="Connecting"></span><span class="lt" id="liveTxt">Connecting</span></h1>
     <button class="hb" id="selBtn" aria-pressed="false" title="Show checkboxes to edit several at once">Select</button>
     <button class="hb" id="addBtn" title="Paste new booking rows">+ Add</button>
   </div>
@@ -137,6 +144,7 @@ var TABLE = "tblHire";
 var COL = { date:"Date of Hire", hirer:"Hirer", contact:"Contact Name", room:"Room/s", time:"Booking Time", fee:"Total Hire Fee",
   dSent:"Deposit Invoice Sent", dPaid:"Deposit Paid", bSent:"Balance Invoice Sent", bPaid:"Balance Paid",
   inv:"Invoice #", cxl:"Cancelled", status:"Status" };
+var OPT = { email:"Email", phone:"Phone Number" }; // used if present
 var ST = {
   "Chase payment":   {k:"chase", label:"Chase",          order:0},
   "Invoice needed":  {k:"need",  label:"Invoice needed", order:1},
@@ -147,8 +155,7 @@ var ST = {
   "Cancelled":       {k:"cxl",   label:"Cancelled",      order:6}
 };
 var VIEWS = [
-  {id:"todo", label:"To do",   match:function(s){return s==="Chase payment"||s==="Invoice needed"||s==="Check date";}},
-  {id:"wait", label:"Waiting", match:function(s){return s==="Awaiting payment"||s==="Not yet due";}},
+  {id:"todo", label:"To do",   match:function(s){return s!=="Paid"&&s!=="Cancelled";}},
   {id:"done", label:"Done",    match:function(s){return s==="Paid"||s==="Cancelled";}},
   {id:"all",  label:"All",     match:function(){return true;}}
 ];
@@ -181,7 +188,7 @@ function parseDate(txt){
 }
 
 /* ---------- Excel ---------- */
-function setLive(on, txt){ var l=$("live"); l.classList.toggle("off",!on); l.title = txt; }
+function setLive(on, txt){ var l=$("live"); l.classList.toggle("off",!on); l.title = txt; $("liveTxt").textContent = txt; }
 function showErr(msg){ var e=$("err"); e.textContent = msg; e.hidden = !msg; }
 
 function load(){
@@ -201,7 +208,8 @@ function load(){
         return { i:i, date:v[I[COL.date]], hirer:String(v[I[COL.hirer]]||""), contact:String(v[I[COL.contact]]||""),
           room:String(v[I[COL.room]]||""), time:String(v[I[COL.time]]||""), fee:String(v[I[COL.fee]]===""?"":v[I[COL.fee]]),
           dSent:v[I[COL.dSent]]===true, dPaid:v[I[COL.dPaid]]===true, bSent:v[I[COL.bSent]]===true, bPaid:v[I[COL.bPaid]]===true,
-          inv:String(v[I[COL.inv]]||"").trim(), cxl:v[I[COL.cxl]]===true, status:String(v[I[COL.status]]||"") };
+          inv:String(v[I[COL.inv]]||"").trim(), cxl:v[I[COL.cxl]]===true, status:String(v[I[COL.status]]||""),
+          email: OPT.email in I ? String(v[I[OPT.email]]||"").trim() : "", phone: OPT.phone in I ? String(v[I[OPT.phone]]||"").trim() : "" };
       }).filter(function(r){ return r.hirer.trim()!==""; });
       // drop selections whose row no longer matches
       Object.keys(state.sel).forEach(function(k){ var s=state.sel[k], r=state.rows[s.i];
@@ -264,6 +272,19 @@ function selectInSheet(r){
 /* ---------- render ---------- */
 function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];}); }
 function key(r){ return r.i+"|"+r.hirer+"|"+r.date; }
+var ICON_SENT = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M12 17V7.5M7.8 11.5 12 7.3l4.2 4.2"/></svg>';
+var ICON_PAID = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M14.9 8.6c-.5-.9-1.6-1.4-2.9-1.4-1.7 0-2.9.9-2.9 2.2 0 3 6 1.6 6 4.6 0 1.4-1.3 2.3-3.1 2.3-1.4 0-2.6-.6-3.1-1.6M12 5.6v1.6M12 16.3v1.9"/></svg>';
+function phoneText(p){ p=String(p||"").replace(/^[*^]\s*/,"").replace(/\s+/g,""); 
+  if (/^04\d{8}$/.test(p)) return p.slice(0,4)+" "+p.slice(4,7)+" "+p.slice(7);
+  if (/^0\d{9}$/.test(p)) return p.slice(0,2)+" "+p.slice(2,6)+" "+p.slice(6);
+  return p; }
+function copyText(t, btn){
+  function done(){ var o=btn.textContent; btn.textContent="Copied"; btn.classList.add("ok"); setTimeout(function(){ btn.textContent=o; btn.classList.remove("ok"); },1400); }
+  function fallback(){ var ta=document.createElement("textarea"); ta.value=t; ta.setAttribute("readonly",""); ta.style.position="fixed"; ta.style.opacity="0";
+    document.body.appendChild(ta); ta.select(); var ok=false; try{ ok=document.execCommand("copy"); }catch(e){} document.body.removeChild(ta);
+    if (ok) done(); else toast(t); }   // last resort: show it so it can be copied by hand
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+}
 function shortDate(s){ if (typeof s!=="number") return "No date"; var d=serialToDate(s); return d.getUTCDate()+" "+MON[d.getUTCMonth()]; }
 function money(f){ f=String(f||"").trim(); if(!f) return ""; return /^\d/.test(f) ? "$"+f : f; }
 
@@ -282,13 +303,13 @@ function render(){
   var past = state.view==="done"||state.view==="all";
   rows.sort(function(a,b){
     var oa=(ST[a.status]||{order:9}).order, ob=(ST[b.status]||{order:9}).order;
-    if (state.view==="todo" && oa!==ob) return oa-ob;
+    if (state.view==="todo" && oa!==ob) return oa-ob; // chase first, then invoice needed, then waiting
     var da=typeof a.date==="number"?a.date:1e9, db=typeof b.date==="number"?b.date:1e9;
     return past ? db-da : da-db;
   });
 
   var list = $("list"); list.innerHTML = "";
-  if (!rows.length){ list.innerHTML = '<div class="empty">'+(state.view==="todo"?"Nothing to chase or invoice.":"Nothing here.")+'</div>'; renderBar(); return; }
+  if (!rows.length){ list.innerHTML = '<div class="empty">'+(state.view==="todo"?"All invoiced and paid.":"Nothing here.")+'</div>'; renderBar(); return; }
   var box = document.createElement("div"); box.className="list";
 
   // in Select mode, rows that share an invoice get a header to tick the whole invoice at once
@@ -329,8 +350,8 @@ function item(r){
       (state.selecting ? '<input type="checkbox" class="cb" aria-label="Select" '+(state.sel[k]?"checked":"")+'>' : '<span class="dot" title="'+esc(s.label)+'"></span>')+
       '<span class="when">'+esc(shortDate(r.date))+'</span>'+
       '<span class="who">'+esc(r.hirer)+'</span>'+
-      '<span class="tks"><button class="tk'+(sent?" on":"")+'" data-t="sent" title="Invoice sent" aria-pressed="'+sent+'">S</button>'+
-      '<button class="tk'+(r.bPaid?" on":"")+'" data-t="paid" title="Paid" aria-pressed="'+r.bPaid+'">P</button></span>'+
+      '<span class="tks"><button class="tk'+(sent?" on":"")+'" data-t="sent" title="Invoice sent" aria-pressed="'+sent+'">'+ICON_SENT+'<i>Sent</i></button>'+
+      '<button class="tk'+(r.bPaid?" on":"")+'" data-t="paid" title="Paid" aria-pressed="'+r.bPaid+'">'+ICON_PAID+'<i>Paid</i></button></span>'+
     '</div>'+
     '<div class="det"><div><div class="dl">'+
       '<span class="st">'+esc(s.label)+'</span>'+
@@ -338,6 +359,9 @@ function item(r){
       (r.room?'<span>'+esc(r.room)+'</span>':"")+
       '<span>'+[money(r.fee), r.inv?("Invoice "+esc(r.inv)):"No invoice # yet"].filter(Boolean).join(" · ")+'</span>'+
       (r.contact&&r.contact!=="-"?'<span>'+esc(r.contact)+'</span>':"")+
+      ((r.phone&&r.phone!=="-")||(r.email&&r.email!=="-") ? '<div class="acts">'+
+        (r.phone&&r.phone!=="-"?'<button class="ab" data-a="cphone">Copy phone</button>':"")+
+        (r.email&&r.email!=="-"?'<button class="ab" data-a="cemail">Copy email</button>':"")+'</div>' : "")+
       '<div class="acts"><button class="ab" data-a="inv">Invoice #</button><button class="ab" data-a="cxl">'+(r.cxl?"Restore booking":"Cancel booking")+'</button><button class="ab" data-a="sheet">Show in sheet</button></div>'+
       '<div class="inv" hidden><input placeholder="Invoice number" inputmode="numeric"><button class="ab" data-a="invok">Apply</button></div>'+
     '</div></div></div>';
@@ -358,6 +382,8 @@ function item(r){
   invIn.onkeydown = function(e){ if(e.key==="Enter") applyOne(); };
   el.querySelector('[data-a=cxl]').onclick = function(){ var on=!r.cxl; runCols([r], on?"Booking cancelled":"Booking restored", [{col:COL.cxl, fn:function(){return on;}}]); };
   el.querySelector('[data-a=sheet]').onclick = function(){ selectInSheet(r); };
+  var cp = el.querySelector('[data-a=cphone]'); if (cp) cp.onclick = function(){ copyText(phoneText(r.phone), cp); };
+  var ce = el.querySelector('[data-a=cemail]'); if (ce) ce.onclick = function(){ copyText(r.email, ce); };
   return el;
 }
 
