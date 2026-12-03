@@ -172,7 +172,8 @@ var OPT = { email:"Email", phone:"Phone Number" }; // used if present
 var PW = [
   {k:"sig", col:"Agreement Signed", label:"Agreement signed", short:"Signed"},
   {k:"syn", col:"Sent to Synod",    label:"Sent to Synod for signing", short:"Synod"},
-  {k:"coc", col:"COC Received",     label:"Certificate of Currency received", short:"COC"}
+  {k:"coc", col:"COC Received",     label:"Certificate of Currency received", short:"COC"},
+  {k:"acc", col:"Access Given",     label:"Access info given (FOB, keys, codes)", short:"Access"}
 ];
 var EXP = {col:"COC Expiry", label:"COC expiry date"}; // typed in when the certificate arrives
 var ST = {
@@ -508,7 +509,8 @@ function item(r){
 var ICON_PW = {
   sig:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M8 16.2l.9-3.1 5.6-5.6 2.2 2.2-5.6 5.6zM13.4 8.6l2.2 2.2"/></svg>',
   syn:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M6.8 10 12 6.9l5.2 3.1M8.3 10.6v4.6M12 10.6v4.6M15.7 10.6v4.6M6.8 16.6h10.4"/></svg>',
-  coc:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M12 6.4l4.4 1.6v3.2c0 2.8-1.8 4.7-4.4 5.7-2.6-1-4.4-2.9-4.4-5.7V8zM10.1 11.9l1.4 1.4 2.5-2.6"/></svg>'
+  coc:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M12 6.4l4.4 1.6v3.2c0 2.8-1.8 4.7-4.4 5.7-2.6-1-4.4-2.9-4.4-5.7V8zM10.1 11.9l1.4 1.4 2.5-2.6"/></svg>',
+  acc:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><circle cx="9.3" cy="12" r="2.6"/><path d="M11.9 12h5.6M15.6 12v2.2M17.5 12v1.6"/></svg>'
 };
 function todaySerial(){ var n=new Date(); return dateToSerial(n.getFullYear(), n.getMonth()+1, n.getDate()); }
 function yearOf(s){ return typeof s==="number" ? serialToDate(s).getUTCFullYear() : "?"; }
