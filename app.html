@@ -108,6 +108,10 @@ main{padding:2px 8px 90px}
 .chk{display:grid;gap:2px;margin:6px 0 2px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .chk label{display:flex;align-items:center;gap:9px;min-height:30px;cursor:pointer;color:var(--ink);font-weight:600}
 .chk label.done span{color:var(--muted);text-decoration:line-through}
+.exp{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 0 4px 27px;font-size:12px;color:var(--muted)}
+.exp input{height:28px;border:1px solid var(--line);border-radius:7px;padding:0 6px;background:var(--surface);color:var(--ink);font-size:12.5px}
+.exp em{font-style:normal;font-weight:700;color:var(--chase);width:100%}
+.exp em.soft{color:var(--muted);font-weight:600}
 .chk small{color:var(--muted);font-size:11.5px;padding:2px 0 2px 27px}
 .setup{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--muted);font-size:13px}
 .setup b{display:block;color:var(--ink);font-size:14px;margin-bottom:4px}
@@ -163,6 +167,7 @@ var PW = [
   {k:"syn", col:"Sent to Synod",    label:"Sent to Synod for signing", short:"Synod"},
   {k:"coc", col:"COC Received",     label:"Certificate of Currency received", short:"COC"}
 ];
+var EXP = {col:"COC Expiry", label:"COC expiry date"}; // typed in when the certificate arrives
 var ST = {
   "Chase payment":   {k:"chase", label:"Chase",          order:0},
   "Invoice needed":  {k:"need",  label:"Invoice needed", order:1},
@@ -229,10 +234,11 @@ function load(){
       if (missing.length) throw new Error("The register is missing column(s): "+missing.join(", "));
       state.statusFormula = (sf.formulas[0]||[])[0] || state.statusFormula;
       var I = state.idx;
-      state.hasPW = PW.every(function(p){ return p.col in I; });
+      state.hasPW = PW.every(function(p){ return p.col in I; }) && (EXP.col in I);
       state.rows = b.values.map(function(v,i){
         var pw = {}; PW.forEach(function(p){ pw[p.k] = (p.col in I) && v[I[p.col]]===true; });
-        return { pw:pw, i:i,date:v[I[COL.date]], hirer:String(v[I[COL.hirer]]||""), contact:String(v[I[COL.contact]]||""),
+        var ex = EXP.col in I ? v[I[EXP.col]] : "";
+        return { pw:pw, exp:(typeof ex==="number" && ex>0)?Math.floor(ex):null, i:i,date:v[I[COL.date]], hirer:String(v[I[COL.hirer]]||""), contact:String(v[I[COL.contact]]||""),
           room:String(v[I[COL.room]]||""), time:String(v[I[COL.time]]||""), fee:String(v[I[COL.fee]]===""?"":v[I[COL.fee]]),
           dSent:v[I[COL.dSent]]===true, dPaid:v[I[COL.dPaid]]===true, bSent:v[I[COL.bSent]]===true, bPaid:v[I[COL.bPaid]]===true,
           inv:String(v[I[COL.inv]]||"").trim(), cxl:v[I[COL.cxl]]===true, status:String(v[I[COL.status]]||""),
@@ -444,12 +450,25 @@ function agreements(){
     g.next = up.length ? up[0].date : g.last;
     g.over = !up.length && nums.length>0;                       // every session has happened
     g.pw = {}; g.done = 0;
-    PW.forEach(function(p){ g.pw[p.k] = g.rows.every(function(r){return r.pw[p.k];}); if (g.pw[p.k]) g.done++; });
+    PW.forEach(function(p){ g.pw[p.k] = g.rows.every(function(r){return r.pw[p.k];}); });
+    // expiry: the earliest date entered on any session row (the safe reading if they ever differ)
+    var exps = g.rows.map(function(r){return r.exp;}).filter(function(x){return x!=null;});
+    g.exp = exps.length ? Math.min.apply(null, exps) : null;
+    g.expProblem = "";
+    if (g.pw.coc && g.exp!=null && !g.over){
+      if (g.exp < today) g.expProblem = "COC expired "+fmt(g.exp,true);
+      else if (g.last!=null && g.exp < g.last) g.expProblem = "COC expires "+fmt(g.exp,true)+", before the last session";
+    }
+    if (g.pw.coc && g.exp==null && !g.over) g.expProblem = "COC expiry date not entered";
+    // a COC that lapses before the agreement ends doesn't count as done
+    PW.forEach(function(p){ if (g.pw[p.k] && !(p.k==="coc" && g.expProblem)) g.done++; });
     g.mixed = PW.some(function(p){ return !g.pw[p.k] && g.rows.some(function(r){return r.pw[p.k];}); });
     var soon = g.next!=null && !g.over && g.next-today<=14;
-    g.s = g.done===PW.length ? "paid" : g.over ? "later" : soon ? "chase" : "need";
+    var expSoon = g.expProblem && g.exp!=null && g.exp <= today+14;
+    g.s = g.done===PW.length ? "paid" : g.over ? "later" : (soon || expSoon) ? "chase" : "need";
     var dd = g.next-today, when = dd===0 ? "Hire today" : dd===1 ? "Hire tomorrow" : "Hire in "+dd+" days";
-    g.label = g.done===PW.length ? "Paperwork complete" : (g.over ? "Hire finished · " : soon ? when+" · " : "")+(PW.length-g.done)+" of "+PW.length+" outstanding";
+    g.label = g.done===PW.length ? "Paperwork complete" : (g.over ? "Hire finished · " : soon ? when+" · " : "")+
+      (g.expProblem ? g.expProblem : (PW.length-g.done)+" of "+PW.length+" outstanding");
   });
   return out;
 }
@@ -504,7 +523,9 @@ function vhItem(g){
       (uniq(g.rows.map(function(r){return r.room;})).length?'<span>'+esc(uniq(g.rows.map(function(r){return r.room;})).join(", "))+'</span>':"")+
       (contact?'<span>'+esc(contact)+'</span>':"")+
       '<div class="chk">'+PW.map(function(p){
-        return '<label class="'+(g.pw[p.k]?"done":"")+'"><input type="checkbox" class="cb" data-c="'+p.k+'" '+(g.pw[p.k]?"checked":"")+'><span>'+esc(p.label)+'</span></label>';
+        return '<label class="'+(g.pw[p.k]&&!(p.k==="coc"&&g.expProblem)?"done":"")+'"><input type="checkbox" class="cb" data-c="'+p.k+'" '+(g.pw[p.k]?"checked":"")+'><span>'+esc(p.label)+'</span></label>'+
+          (p.k==="coc" ? '<div class="exp"><span>Expires</span><input type="date" data-x="exp" value="'+(g.exp!=null?isoDate(g.exp):"")+'">'+
+            (g.exp==null&&g.pw.coc&&!g.over?'<em class="soft">Add the expiry from the certificate</em>':(g.expProblem?'<em>'+esc(g.expProblem)+'</em>':""))+'</div>' : "");
       }).join("")+
       (n>1?'<small>'+(g.mixed?"Some sessions differ. A tick here sets all "+n+" sessions in "+g.year+".":"Applies to all "+n+" sessions in "+g.year+".")+'</small>':"")+
       '</div>'+
@@ -517,7 +538,8 @@ function vhItem(g){
     el.classList.toggle("open", state.open===k);
   };
   Array.prototype.forEach.call(el.querySelectorAll(".tk"), function(b){ b.onclick=function(e){ e.stopPropagation(); pwTick(g, b.dataset.p, !g.pw[b.dataset.p]); }; });
-  Array.prototype.forEach.call(el.querySelectorAll(".chk input"), function(c){ c.onchange=function(){ pwTick(g, c.dataset.c, c.checked); }; });
+  Array.prototype.forEach.call(el.querySelectorAll(".chk input.cb"), function(c){ c.onchange=function(){ pwTick(g, c.dataset.c, c.checked); }; });
+  var xi = el.querySelector('[data-x=exp]'); if (xi){ xi.onclick=function(e){e.stopPropagation();}; xi.onchange=function(){ setExpiry(g, xi.value); }; }
   el.querySelector('[data-a=sheet]').onclick = function(){ selectInSheet(g.rows[0]); };
   var cp = el.querySelector('[data-a=cphone]'); if (cp) cp.onclick = function(){ copyText(phoneText(phone), cp); };
   var ce = el.querySelector('[data-a=cemail]'); if (ce) ce.onclick = function(){ copyText(email, ce); };
@@ -531,13 +553,20 @@ function pwTick(g, pk, on){
     [{col:p.col, fn:function(){return on;}}]);
 }
 
+function isoDate(s){ var d=serialToDate(s); return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0"); }
+function setExpiry(g, iso){
+  var v = ""; if (iso){ var m=iso.match(/^(\d{4})-(\d{2})-(\d{2})$/); if(!m) return; v = dateToSerial(+m[1],+m[2],+m[3]); }
+  var targets = g.rows.filter(function(r){ return (r.exp==null?"":r.exp)!==v; }); if (!targets.length) return;
+  runCols(targets, g.hirer+": COC "+(v===""?"expiry cleared":"expires "+fmt(v,true)), [{col:EXP.col, fn:function(){return v;}}]);
+}
 function setupCard(){
   var missing = PW.filter(function(p){ return !(p.col in state.idx); });
+  if (!(EXP.col in state.idx)) missing = missing.concat([{col:EXP.col, date:true}]);
   var d = document.createElement("div"); d.className="setup";
   d.innerHTML = '<b>One-time setup</b>The venue hire view keeps its ticks in the register, like Sent and Paid. '+
     'It needs '+missing.length+' new column'+(missing.length>1?"s":"")+' at the end of the table: '+
     missing.map(function(p){return "<b style=\"display:inline;font-size:13px\">"+esc(p.col)+"</b>";}).join(", ")+
-    '. Nothing else in the sheet moves, and every existing row starts unticked.'+
+    '. Nothing else in the sheet moves, and every existing row starts unticked with no expiry.'+
     '<div class="actions"><button class="btn" id="pwAdd">Add the columns</button></div>';
   d.querySelector("#pwAdd").onclick = function(){
     var btn = this; btn.disabled = true; state.busy = true;
@@ -549,6 +578,8 @@ function setupCard(){
         return ctx.sync().then(function(){
           bodies.forEach(function(rng){ var v=[]; for (var i=0;i<rng.rowCount;i++) v.push([false]);
             rng.values = v; rng.format.horizontalAlignment = "Center"; });
+          missing.forEach(function(p,i){ if (p.date){ var r=bodies[i], v2=[], f=[];
+            for (var j=0;j<r.rowCount;j++){ v2.push([""]); f.push(["d mmm yyyy"]); } r.values=v2; r.numberFormat=f; } });
           return ctx.sync();
         });
       });
@@ -672,6 +703,7 @@ $("pasteAdd").onclick = function(){
         var num = k>=9 && /^-?\d+(\.\d+)?$/.test(v.trim()); row[ci] = num ? +v.trim() : v; });
       [COL.dSent,COL.dPaid,COL.bSent,COL.bPaid,COL.cxl].forEach(function(c){ row[I[c]] = false; });
       PW.forEach(function(p){ if (p.col in I) row[I[p.col]] = false; });
+      if (EXP.col in I) row[I[EXP.col]] = "";
       row[I[COL.status]] = null;
       return row;
     });
@@ -683,6 +715,7 @@ $("pasteAdd").onclick = function(){
       for (var k=0;k<vals.length;k++){
         body.getCell(start+k, I[COL.date]).numberFormat = [["ddd d mmm yy"]];
         if (state.statusFormula) body.getCell(start+k, I[COL.status]).formulas = [[state.statusFormula]];
+        if (EXP.col in I) body.getCell(start+k, I[EXP.col]).numberFormat = [["d mmm yyyy"]];
       }
       return ctx.sync();
     });
