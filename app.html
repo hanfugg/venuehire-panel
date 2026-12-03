@@ -116,6 +116,12 @@ main{padding:2px 8px 90px}
 .setup{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--muted);font-size:13px}
 .setup b{display:block;color:var(--ink);font-size:14px;margin-bottom:4px}
 .setup .actions{justify-content:flex-start}
+/* register year switch */
+.yrs{display:flex;gap:4px;margin-top:8px}
+.yrs button{border:1px solid var(--line);background:var(--surface);border-radius:999px;height:26px;padding:0 12px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer;font-variant-numeric:tabular-nums}
+.yrs button:hover{border-color:var(--teal);color:var(--ink)}
+.yrs button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--teal-ink)}
+.pv .to{color:var(--muted);font-weight:600;margin-top:4px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -127,6 +133,7 @@ main{padding:2px 8px 90px}
     <button class="hb" id="selBtn"aria-pressed="false" title="Show checkboxes to edit several at once">Select</button>
     <button class="hb" id="addBtn" title="Paste new booking rows">+ Add</button>
   </div>
+  <div class="yrs" id="yrs" role="toolbar" aria-label="Register year" hidden></div>
   <div class="seg" id="seg" role="toolbar" aria-label="Show"></div>
 </header>
 <main>
@@ -155,7 +162,7 @@ main{padding:2px 8px 90px}
 <script>
 (function(){
 "use strict";
-var TABLE = "tblHire";
+var TABLE_PREFIX = "tblHire"; // every table named tblHire… is a register year: tblHire (the original), tblHire2027, tblHire2028…
 var COL = { date:"Date of Hire", hirer:"Hirer", contact:"Contact Name", room:"Room/s", time:"Booking Time", fee:"Total Hire Fee",
   dSent:"Deposit Invoice Sent", dPaid:"Deposit Paid", bSent:"Balance Invoice Sent", bPaid:"Balance Paid",
   inv:"Invoice #", cxl:"Cancelled", status:"Status" };
@@ -189,7 +196,7 @@ var VH_VIEWS = [
 ];
 var store = { get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
               set:function(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
-var state = { vh: store.get("hireTracker.vh")==="1", vhView:"out", hasPW:false, headers:[], idx:{}, rows:[], view:"todo",sel:{}, selecting:false, open:null, statusFormula:null, undo:null, busy:false };
+var state = { table:"tblHire", tables:[], vh: store.get("hireTracker.vh")==="1", vhView:"out", hasPW:false, headers:[], idx:{}, rows:[], view:"todo",sel:{}, selecting:false, open:null, statusFormula:null, undo:null, busy:false };
 var $ = function(id){return document.getElementById(id);};
 
 /* ---------- dates ---------- */
@@ -221,9 +228,68 @@ function parseDate(txt){
 function setLive(on, txt){ var l=$("live"); l.classList.toggle("off",!on); l.title = txt; $("liveTxt").textContent = txt; }
 function showErr(msg){ var e=$("err"); e.textContent = msg; e.hidden = !msg; }
 
-function load(){
+/* ---------- register years ----------
+   Each year of the register is its own table on its own sheet: tblHire (the original), tblHire2027, tblHire2028…
+   To start a new year: copy the sheet (right-click the tab → Move or Copy → Create a copy), rename its table
+   to tblHire + the year, and clear the old rows. The panel finds it on its own, no code change. */
+function yearFromName(n){ var m = n.slice(TABLE_PREFIX.length).match(/(\d{4})/); return m ? +m[1] : null; }
+function modeYear(vals){ // most common year among a table's dates (labels the original, unnumbered table)
+  var c={}, best=null; (vals||[]).forEach(function(v){ v=v[0]; if (typeof v==="number" && v>0){ var y=serialToDate(v).getUTCFullYear(); c[y]=(c[y]||0)+1; if(best==null||c[y]>c[best]) best=y; } });
+  return best;
+}
+function discover(){
   return Excel.run(function(ctx){
-    var t = ctx.workbook.tables.getItem(TABLE);
+    var ts = ctx.workbook.tables; ts.load("items/name,items/worksheet/name");
+    return ctx.sync().then(function(){
+      var found = ts.items.filter(function(t){ return t.name.toLowerCase().indexOf(TABLE_PREFIX.toLowerCase())===0; })
+        .map(function(t){ return {name:t.name, sheet:t.worksheet.name, year:yearFromName(t.name)}; });
+      var unnamed = found.filter(function(f){ return f.year==null; });
+      var dates = unnamed.map(function(f){
+        return ctx.workbook.tables.getItem(f.name).columns.getItem(COL.date).getDataBodyRange().load("values"); });
+      return ctx.sync().then(function(){
+        unnamed.forEach(function(f,i){ f.year = modeYear(dates[i].values); });
+        found.forEach(function(f){ f.label = f.year!=null ? String(f.year) : f.sheet; });
+        found.sort(function(a,b){ return (a.year||0)-(b.year||0); });
+        state.tables = found;
+        if (!found.length) return;
+        var names = found.map(function(f){return f.name;});
+        if (names.indexOf(state.table)<0){
+          var saved = store.get("hireTracker.table"), thisYear = new Date().getFullYear();
+          var cur = found.filter(function(f){return f.year===thisYear;})[0];
+          state.table = names.indexOf(saved)>=0 ? saved : cur ? cur.name : found[found.length-1].name;
+        }
+      });
+    });
+  });
+}
+function tableFor(year){ return state.tables.filter(function(f){ return f.year===year; })[0] || null; }
+function current(){ return state.tables.filter(function(f){ return f.name===state.table; })[0] || null; }
+function renderYears(){
+  var y = $("yrs"); y.innerHTML = ""; y.hidden = state.tables.length<2;
+  state.tables.forEach(function(f){
+    var b = document.createElement("button"); b.textContent = f.label; b.title = "Sheet: "+f.sheet;
+    b.setAttribute("aria-pressed", String(f.name===state.table));
+    b.onclick = function(){ switchTable(f.name, true); };
+    y.appendChild(b);
+  });
+}
+function switchTable(name, showSheet){
+  if (name===state.table) return;
+  state.table = name; store.set("hireTracker.table", name);
+  state.sel = {}; state.open = null; state.statusFormula = null; state.rows = [];
+  if (state.selecting){ state.selecting=false; $("selBtn").setAttribute("aria-pressed","false"); $("selBtn").textContent="Select"; }
+  if (showSheet) Excel.run(function(ctx){ ctx.workbook.tables.getItem(name).worksheet.activate(); return ctx.sync(); }).catch(function(){});
+  renderYears(); load();
+}
+
+function load(){
+  return discover().then(loadTable, function(e){ showErr(e.message||String(e)); setLive(false,"Offline"); });
+}
+function loadTable(){
+  renderYears();
+  if (!state.tables.length){ showErr("Can’t find the register table (a table named "+TABLE_PREFIX+"…) in this workbook."); setLive(false,"Offline"); return; }
+  return Excel.run(function(ctx){
+    var t = ctx.workbook.tables.getItem(state.table);
     var h = t.getHeaderRowRange().load("values");
     var b = t.getDataBodyRange().load("values");
     var sf = t.columns.getItem(COL.status).getDataBodyRange().load("formulas");
@@ -256,10 +322,22 @@ function load(){
 var reloadTimer=null;
 function scheduleReload(){ clearTimeout(reloadTimer); reloadTimer=setTimeout(function(){ if(!state.busy) load(); }, 350); }
 
+/* Live: any change in any register table reloads. Clicking a year's sheet tab in Excel switches the panel to that year,
+   and a new year's table is picked up as soon as it is added or renamed. */
 function watch(){
   return Excel.run(function(ctx){
-    var t = ctx.workbook.tables.getItem(TABLE);
-    t.onChanged.add(function(){ scheduleReload(); return Promise.resolve(); });
+    var ts = ctx.workbook.tables;
+    ts.onChanged.add(function(){ scheduleReload(); return Promise.resolve(); });
+    if (ts.onAdded) ts.onAdded.add(function(){ scheduleReload(); return Promise.resolve(); });
+    ctx.workbook.worksheets.onActivated.add(function(e){
+      return Excel.run(function(c2){
+        var ws = c2.workbook.worksheets.getItem(e.worksheetId); var wt = ws.tables; wt.load("items/name");
+        return c2.sync().then(function(){
+          var hit = wt.items.map(function(t){return t.name;}).filter(function(n){ return state.tables.some(function(f){return f.name===n;}); })[0];
+          if (hit) switchTable(hit, false);
+        });
+      }).catch(function(){});
+    });
     return ctx.sync();
   }).then(function(){ setLive(true,"Live"); })
     .catch(function(){ setLive(true,"Live (polling)"); });
@@ -270,7 +348,7 @@ function watch(){
 function writeRows(targets, colName, valueFn){
   state.busy = true;
   return Excel.run(function(ctx){
-    var t = ctx.workbook.tables.getItem(TABLE);
+    var t = ctx.workbook.tables.getItem(state.table);
     var body = t.getDataBodyRange().load("values");
     return ctx.sync().then(function(){
       var I = state.idx, c = I[colName], before=[];
@@ -291,14 +369,14 @@ function writeRows(targets, colName, valueFn){
 function restore(before){
   state.busy = true;
   return Excel.run(function(ctx){
-    var body = ctx.workbook.tables.getItem(TABLE).getDataBodyRange();
+    var body = ctx.workbook.tables.getItem(state.table).getDataBodyRange();
     before.forEach(function(b){ body.getCell(b.r.i, state.idx[b.col]).values = [[b.val]]; });
     return ctx.sync();
   }).finally(function(){ state.busy=false; });
 }
 
 function selectInSheet(r){
-  Excel.run(function(ctx){ ctx.workbook.tables.getItem(TABLE).getDataBodyRange().getRow(r.i).select(); return ctx.sync(); })
+  Excel.run(function(ctx){ var t=ctx.workbook.tables.getItem(state.table); t.worksheet.activate(); t.getDataBodyRange().getRow(r.i).select(); return ctx.sync(); })
     .catch(function(){});
 }
 
@@ -571,7 +649,7 @@ function setupCard(){
   d.querySelector("#pwAdd").onclick = function(){
     var btn = this; btn.disabled = true; state.busy = true;
     Excel.run(function(ctx){
-      var t = ctx.workbook.tables.getItem(TABLE);
+      var t = ctx.workbook.tables.getItem(state.table);
       var cols = missing.map(function(p){ return t.columns.add(null, null, p.col); });
       return ctx.sync().then(function(){
         var bodies = cols.map(function(c){ return c.getDataBodyRange().load("rowCount"); });
@@ -678,7 +756,12 @@ function renderPreview(){
       html += '<div class="w">“'+esc(p.raw)+'” could be either. Which is it?</div><div class="pick">'+
         p.opts.map(function(o){ return '<button aria-pressed="'+(p.pick===o)+'" data-o="'+o+'">'+fmt(o,true)+'</button>'; }).join("")+'</div>';
     } else html += '<div class="ok">'+fmt(p.pick,true)+'</div>';
-    if (p.cells[1] && p.pick!=null){
+    if (p.pick!=null && state.tables.length>1){
+      var yr = yearOf(p.pick), f = tableFor(yr), cur = current();
+      if (!f) html += '<div class="w">There’s no '+yr+' sheet yet, so this goes into the '+esc(cur?cur.label:state.table)+' sheet.</div>';
+      else if (f.name!==state.table) html += '<div class="to">Goes into the '+esc(f.label)+' sheet</div>';
+    }
+    if (p.cells[1] && p.pick!=null && targetFor(p)===state.table){
       var dup = state.rows.filter(function(r){ return r.date===p.pick && r.hirer.trim().toLowerCase()===p.cells[1].trim().toLowerCase() && !r.cxl; });
       if (dup.length) html += '<div class="w">Already in the register for this date. Adding will create a duplicate.</div>';
     }
@@ -689,39 +772,67 @@ function renderPreview(){
   });
   $("pasteAdd").disabled = !parsed.length || parsed.some(function(p){ return p.pick==null || !p.cells[1]; });
 }
+/* Each booking goes to its own year's table, whichever year the panel is showing.
+   With no table for that year yet, it goes into the one on screen (the preview says so). */
+function targetFor(p){ if (p.pick==null) return null; var f = tableFor(yearOf(p.pick)); return f ? f.name : state.table; }
+function blankRow(v, I){ return !String(v[I[COL.hirer]]||"").trim() && !String(v[I[COL.date]]||"").trim(); }
 $("pasteAdd").onclick = function(){
   var btn=$("pasteAdd"); btn.disabled=true; state.busy=true;
-  var n = state.headers.length, I=state.idx;
   var colNames = ["Date of Hire","Hirer","Contact Name","Email","Phone Number","Room/s","Booking Time","Required Equipment","Additional Notes","Total Hire Fee","Deposit Amount","Balance Amount"];
+  var groups = {}, order = [];
+  parsed.forEach(function(p){ var t = targetFor(p); if (!groups[t]){ groups[t]=[]; order.push(t); } groups[t].push(p); });
   Excel.run(function(ctx){
-    var t = ctx.workbook.tables.getItem(TABLE);
-    var vals = parsed.map(function(p){
-      var row = new Array(n).fill("");
-      p.cells.forEach(function(v,k){ var ci = I[colNames[k]]; if(ci===undefined) return;
-        if (k===0) { row[ci]=p.pick; return; }
-        // only the three fee columns become numbers; everything else (phone numbers!) stays text
-        var num = k>=9 && /^-?\d+(\.\d+)?$/.test(v.trim()); row[ci] = num ? +v.trim() : v; });
-      [COL.dSent,COL.dPaid,COL.bSent,COL.bPaid,COL.cxl].forEach(function(c){ row[I[c]] = false; });
-      PW.forEach(function(p){ if (p.col in I) row[I[p.col]] = false; });
-      if (EXP.col in I) row[I[EXP.col]] = "";
-      row[I[COL.status]] = null;
-      return row;
+    var info = order.map(function(name){
+      var t = ctx.workbook.tables.getItem(name);
+      return { name:name, t:t, h:t.getHeaderRowRange().load("values"), b:t.getDataBodyRange().load("values,rowCount"),
+               sf:t.columns.getItem(COL.status).getDataBodyRange().load("formulas") };
     });
-    var cnt = t.getDataBodyRange().load("rowCount");
     return ctx.sync().then(function(){
-      var start = cnt.rowCount;
-      t.rows.add(null, vals);
-      var body = t.getDataBodyRange();
-      for (var k=0;k<vals.length;k++){
-        body.getCell(start+k, I[COL.date]).numberFormat = [["ddd d mmm yy"]];
-        if (state.statusFormula) body.getCell(start+k, I[COL.status]).formulas = [[state.statusFormula]];
-        if (EXP.col in I) body.getCell(start+k, I[EXP.col]).numberFormat = [["d mmm yyyy"]];
-      }
-      return ctx.sync();
+      info.forEach(function(x){
+        var headers = x.h.values[0].map(function(v){return String(v).trim();}), I = {}, n = headers.length;
+        headers.forEach(function(name,i){ I[name]=i; });
+        var missing = Object.keys(COL).filter(function(k){ return !(COL[k] in I); }).map(function(k){return COL[k];});
+        if (missing.length) throw new Error("The "+x.name+" table is missing column(s): "+missing.join(", "));
+        // the status formula: this table's own if it has one, otherwise the one on screen (they use [@column] references, so they travel)
+        var formula = (x.sf.formulas||[]).map(function(r){return r[0];}).filter(function(f){ return typeof f==="string" && f.charAt(0)==="="; })[0] || state.statusFormula;
+        var vals = groups[x.name].map(function(p){
+          var row = new Array(n).fill("");
+          p.cells.forEach(function(v,k){ var ci = I[colNames[k]]; if(ci===undefined) return;
+            if (k===0) { row[ci]=p.pick; return; }
+            // only the three fee columns become numbers; everything else (phone numbers!) stays text
+            var num = k>=9 && /^-?\d+(\.\d+)?$/.test(v.trim()); row[ci] = num ? +v.trim() : v; });
+          [COL.dSent,COL.dPaid,COL.bSent,COL.bPaid,COL.cxl].forEach(function(c){ row[I[c]] = false; });
+          PW.forEach(function(p){ if (p.col in I) row[I[p.col]] = false; });
+          if (EXP.col in I) row[I[EXP.col]] = "";
+          row[I[COL.status]] = null;
+          return row;
+        });
+        // a freshly cleared year keeps one empty row (Excel won't let a table have none): fill it rather than skip past it
+        var body = x.b.values, start = x.b.rowCount;
+        if (body.length===1 && blankRow(body[0], I)){
+          var first = vals.shift(); first[I[COL.status]] = formula || "";
+          x.t.getDataBodyRange().getRow(0).values = [first.map(function(v){ return v===null?"":v; })];
+          start = 0; vals.length && x.t.rows.add(null, vals); x.added = vals.length+1;
+        } else { x.t.rows.add(null, vals); x.added = vals.length; }
+        x.start = start; x.I = I; x.formula = formula;
+      });
+      return ctx.sync().then(function(){
+        info.forEach(function(x){
+          var bd = x.t.getDataBodyRange(), I = x.I;
+          for (var k=0;k<x.added;k++){
+            bd.getCell(x.start+k, I[COL.date]).numberFormat = [["ddd d mmm yy"]];
+            if (x.formula) bd.getCell(x.start+k, I[COL.status]).formulas = [[x.formula]];
+            if (EXP.col in I) bd.getCell(x.start+k, I[EXP.col]).numberFormat = [["d mmm yyyy"]];
+          }
+        });
+        return ctx.sync().then(function(){ return info; });
+      });
     });
-  }).then(function(){
+  }).then(function(info){
     var m = parsed.length; parsed=[]; $("pasteBox").value=""; renderPreview(); $("paste").hidden=true;
-    state.busy=false; return load().then(function(){ toast("Added "+m+" booking"+(m>1?"s":"")); });
+    var where = info.length>1 || info[0].name!==state.table ? " · "+info.map(function(x){
+      var f = state.tables.filter(function(t){return t.name===x.name;})[0]; return x.added+" to "+(f?f.label:x.name); }).join(", ") : "";
+    state.busy=false; return load().then(function(){ toast("Added "+m+" booking"+(m>1?"s":"")+where); });
   }).catch(function(e){ state.busy=false; btn.disabled=false; showErr(e.message||String(e)); });
 };
 
