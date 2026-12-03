@@ -1,6 +1,7 @@
 # Hire Tracker (venue hire register panel)
 
 An Excel add-in: a side panel for the Newlife venue hire register (the `tblHire` table on the "Venue Hire Invoicing" sheet).
+The **Venue hire** toggle switches to a paperwork checklist (agreement signed, sent to Synod, Certificate of Currency), one card per hirer per calendar year, stored in three extra register columns the panel adds on first use.
 It shows what needs chasing or invoicing, lets you tick Sent / Paid on one row or many at once, and adds new booking rows from pasted text.
 
 - **Code only.** This repository holds no hire data. The panel reads and writes the workbook it is opened in, with the permissions of whoever is signed in to Excel.

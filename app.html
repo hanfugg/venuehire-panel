@@ -102,6 +102,16 @@ main{padding:2px 8px 90px}
 .err{background:color-mix(in srgb,var(--chase) 14%,transparent);color:var(--chase);border-radius:10px;padding:10px;margin-bottom:8px;font-weight:600}
 .outside{max-width:320px;margin:60px auto;text-align:center;color:var(--muted)}
 .outside b{display:block;color:var(--ink);font-size:16px;margin-bottom:6px}
+/* venue hire (paperwork) view */
+.hb.mode[aria-pressed=true]{background:var(--teal);color:var(--teal-ink)}
+.sub{font-weight:500;color:var(--muted);font-size:12px}
+.chk{display:grid;gap:2px;margin:6px 0 2px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.chk label{display:flex;align-items:center;gap:9px;min-height:30px;cursor:pointer;color:var(--ink);font-weight:600}
+.chk label.done span{color:var(--muted);text-decoration:line-through}
+.chk small{color:var(--muted);font-size:11.5px;padding:2px 0 2px 27px}
+.setup{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;color:var(--muted);font-size:13px}
+.setup b{display:block;color:var(--ink);font-size:14px;margin-bottom:4px}
+.setup .actions{justify-content:flex-start}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -109,7 +119,8 @@ main{padding:2px 8px 90px}
 <header>
   <div class="top">
     <h1><span class="live off" id="live" title="Connecting"></span><span class="lt" id="liveTxt">Connecting</span></h1>
-    <button class="hb" id="selBtn" aria-pressed="false" title="Show checkboxes to edit several at once">Select</button>
+    <button class="hb mode" id="vhBtn" aria-pressed="false" title="Venue hire view: agreement, Synod and Certificate of Currency checklist">Venue hire</button>
+    <button class="hb" id="selBtn"aria-pressed="false" title="Show checkboxes to edit several at once">Select</button>
     <button class="hb" id="addBtn" title="Paste new booking rows">+ Add</button>
   </div>
   <div class="seg" id="seg" role="toolbar" aria-label="Show"></div>
@@ -145,6 +156,13 @@ var COL = { date:"Date of Hire", hirer:"Hirer", contact:"Contact Name", room:"Ro
   dSent:"Deposit Invoice Sent", dPaid:"Deposit Paid", bSent:"Balance Invoice Sent", bPaid:"Balance Paid",
   inv:"Invoice #", cxl:"Cancelled", status:"Status" };
 var OPT = { email:"Email", phone:"Phone Number" }; // used if present
+/* Venue hire paperwork. Optional columns: the invoicing view works without them,
+   and the venue hire view offers to add them (at the end of the table, so the Status formula and colours don't move). */
+var PW = [
+  {k:"sig", col:"Agreement Signed", label:"Agreement signed", short:"Signed"},
+  {k:"syn", col:"Sent to Synod",    label:"Sent to Synod for signing", short:"Synod"},
+  {k:"coc", col:"COC Received",     label:"Certificate of Currency received", short:"COC"}
+];
 var ST = {
   "Chase payment":   {k:"chase", label:"Chase",          order:0},
   "Invoice needed":  {k:"need",  label:"Invoice needed", order:1},
@@ -159,7 +177,14 @@ var VIEWS = [
   {id:"done", label:"Done",    match:function(s){return s==="Paid"||s==="Cancelled";}},
   {id:"all",  label:"All",     match:function(){return true;}}
 ];
-var state = { headers:[], idx:{}, rows:[], view:"todo", sel:{}, selecting:false, open:null, statusFormula:null, undo:null, busy:false };
+var VH_VIEWS = [
+  {id:"out",  label:"Outstanding", match:function(g){return g.done<PW.length && !g.over;}}, // past hires only show under All
+  {id:"comp", label:"Complete",    match:function(g){return g.done===PW.length;}},
+  {id:"all",  label:"All",         match:function(){return true;}}
+];
+var store = { get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
+              set:function(k,v){ try{ localStorage.setItem(k,v); }catch(e){} } };
+var state = { vh: store.get("hireTracker.vh")==="1", vhView:"out", hasPW:false, headers:[], idx:{}, rows:[], view:"todo",sel:{}, selecting:false, open:null, statusFormula:null, undo:null, busy:false };
 var $ = function(id){return document.getElementById(id);};
 
 /* ---------- dates ---------- */
@@ -204,8 +229,10 @@ function load(){
       if (missing.length) throw new Error("The register is missing column(s): "+missing.join(", "));
       state.statusFormula = (sf.formulas[0]||[])[0] || state.statusFormula;
       var I = state.idx;
+      state.hasPW = PW.every(function(p){ return p.col in I; });
       state.rows = b.values.map(function(v,i){
-        return { i:i, date:v[I[COL.date]], hirer:String(v[I[COL.hirer]]||""), contact:String(v[I[COL.contact]]||""),
+        var pw = {}; PW.forEach(function(p){ pw[p.k] = (p.col in I) && v[I[p.col]]===true; });
+        return { pw:pw, i:i,date:v[I[COL.date]], hirer:String(v[I[COL.hirer]]||""), contact:String(v[I[COL.contact]]||""),
           room:String(v[I[COL.room]]||""), time:String(v[I[COL.time]]||""), fee:String(v[I[COL.fee]]===""?"":v[I[COL.fee]]),
           dSent:v[I[COL.dSent]]===true, dPaid:v[I[COL.dPaid]]===true, bSent:v[I[COL.bSent]]===true, bPaid:v[I[COL.bPaid]]===true,
           inv:String(v[I[COL.inv]]||"").trim(), cxl:v[I[COL.cxl]]===true, status:String(v[I[COL.status]]||""),
@@ -289,7 +316,10 @@ function shortDate(s){ if (typeof s!=="number") return "No date"; var d=serialTo
 function money(f){ f=String(f||"").trim(); if(!f) return ""; return /^\d/.test(f) ? "$"+f : f; }
 
 function render(){
-  var seg = $("seg"); seg.innerHTML = "";
+  $("vhBtn").setAttribute("aria-pressed", String(state.vh));
+  $("selBtn").hidden = state.vh;
+  if (state.vh) { renderVH(); return; }
+  var seg = $("seg"); seg.innerHTML = ""; seg.hidden = false;
   VIEWS.forEach(function(v){
     var n = state.rows.filter(function(r){ return v.match(r.status); }).length;
     var b = document.createElement("button"); b.setAttribute("aria-pressed", String(state.view===v.id));
@@ -386,6 +416,154 @@ function item(r){
   var ce = el.querySelector('[data-a=cemail]'); if (ce) ce.onclick = function(){ copyText(r.email, ce); };
   return el;
 }
+
+/* ---------- venue hire view ----------
+   Paperwork belongs to the agreement, not the session. Agreements run per calendar year
+   (stub terms end 31 December), so one card = one hirer in one year, and a tick is written
+   to every session row in it. Next year's rows start unticked, ready for the renewal. */
+var ICON_PW = {
+  sig:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M8 16.2l.9-3.1 5.6-5.6 2.2 2.2-5.6 5.6zM13.4 8.6l2.2 2.2"/></svg>',
+  syn:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M6.8 10 12 6.9l5.2 3.1M8.3 10.6v4.6M12 10.6v4.6M15.7 10.6v4.6M6.8 16.6h10.4"/></svg>',
+  coc:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5"/><path d="M12 6.4l4.4 1.6v3.2c0 2.8-1.8 4.7-4.4 5.7-2.6-1-4.4-2.9-4.4-5.7V8zM10.1 11.9l1.4 1.4 2.5-2.6"/></svg>'
+};
+function todaySerial(){ var n=new Date(); return dateToSerial(n.getFullYear(), n.getMonth()+1, n.getDate()); }
+function yearOf(s){ return typeof s==="number" ? serialToDate(s).getUTCFullYear() : "?"; }
+function agreements(){
+  var map = {}, out = [], today = todaySerial();
+  state.rows.forEach(function(r){
+    if (r.cxl) return;
+    var k = r.hirer.trim().toLowerCase()+"|"+yearOf(r.date);
+    if (!map[k]){ map[k] = {k:k, hirer:r.hirer.trim(), year:yearOf(r.date), rows:[]}; out.push(map[k]); }
+    map[k].rows.push(r);
+  });
+  out.forEach(function(g){
+    g.rows.sort(function(a,b){ return (typeof a.date==="number"?a.date:1e9)-(typeof b.date==="number"?b.date:1e9); });
+    var nums = g.rows.filter(function(r){return typeof r.date==="number";});
+    var up = nums.filter(function(r){return r.date>=today;});
+    g.first = nums.length?nums[0].date:null; g.last = nums.length?nums[nums.length-1].date:null;
+    g.next = up.length ? up[0].date : g.last;
+    g.over = !up.length && nums.length>0;                       // every session has happened
+    g.pw = {}; g.done = 0;
+    PW.forEach(function(p){ g.pw[p.k] = g.rows.every(function(r){return r.pw[p.k];}); if (g.pw[p.k]) g.done++; });
+    g.mixed = PW.some(function(p){ return !g.pw[p.k] && g.rows.some(function(r){return r.pw[p.k];}); });
+    var soon = g.next!=null && !g.over && g.next-today<=14;
+    g.s = g.done===PW.length ? "paid" : g.over ? "later" : soon ? "chase" : "need";
+    var dd = g.next-today, when = dd===0 ? "Hire today" : dd===1 ? "Hire tomorrow" : "Hire in "+dd+" days";
+    g.label = g.done===PW.length ? "Paperwork complete" : (g.over ? "Hire finished · " : soon ? when+" · " : "")+(PW.length-g.done)+" of "+PW.length+" outstanding";
+  });
+  return out;
+}
+function uniq(a){ var o=[]; a.forEach(function(x){ x=String(x||"").trim(); if(x && x!=="-" && o.indexOf(x)<0) o.push(x); }); return o; }
+
+function renderVH(){
+  var seg = $("seg"); seg.innerHTML = ""; $("bar").classList.remove("show");
+  var list = $("list"); list.innerHTML = "";
+  if (!state.hasPW){ seg.hidden = true; list.appendChild(setupCard()); return; }
+  seg.hidden = false;
+  var all = agreements();
+  VH_VIEWS.forEach(function(v){
+    var n = all.filter(v.match).length;
+    var b = document.createElement("button"); b.setAttribute("aria-pressed", String(state.vhView===v.id));
+    b.innerHTML = esc(v.label)+(v.id==="out"&&n?'<span class="n">'+n+'</span>':"");
+    b.onclick = function(){ state.vhView=v.id; state.open=null; render(); };
+    seg.appendChild(b);
+  });
+  var view = VH_VIEWS.filter(function(v){return v.id===state.vhView;})[0];
+  var gs = all.filter(view.match);
+  var order = {chase:0, need:1, later:2, paid:3};
+  gs.sort(function(a,b){
+    if (state.vhView==="out" && order[a.s]!==order[b.s]) return order[a.s]-order[b.s];
+    var na=a.next==null?1e9:a.next, nb=b.next==null?1e9:b.next;
+    return state.vhView==="out" ? na-nb : nb-na;
+  });
+  if (!gs.length){ list.innerHTML = '<div class="empty">'+(state.vhView==="out"?"All paperwork is in for upcoming hires.":"Nothing here.")+'</div>'; return; }
+  var box = document.createElement("div"); box.className="list";
+  gs.forEach(function(g){ box.appendChild(vhItem(g)); });
+  list.appendChild(box);
+}
+
+function vhItem(g){
+  var k = "vh|"+g.k, n = g.rows.length, r0 = g.rows[0];
+  var phone = uniq(g.rows.map(function(r){return r.phone;}))[0]||"", email = uniq(g.rows.map(function(r){return r.email;}))[0]||"";
+  var contact = uniq(g.rows.map(function(r){return r.contact;})).join(", ");
+  var span = g.first==null ? "No date" : (n>1 && g.last!==g.first ? fmt(g.first)+" to "+fmt(g.last,true) : fmt(g.first,true));
+  var el = document.createElement("div");
+  el.className = "item s-"+g.s+(state.open===k?" open":"");
+  el.innerHTML =
+    '<div class="row">'+
+      '<span class="dot" title="'+esc(g.label)+'"></span>'+
+      '<span class="when">'+esc(g.next==null?"No date":shortDate(g.next))+'</span>'+
+      '<span class="who">'+esc(g.hirer)+(n>1?' <span class="sub">· '+n+'</span>':"")+'</span>'+
+      '<span class="tks">'+PW.map(function(p){
+        return '<button class="tk'+(g.pw[p.k]?" on":"")+'" data-p="'+p.k+'" title="'+esc(p.label)+'" aria-pressed="'+g.pw[p.k]+'">'+ICON_PW[p.k]+'<i>'+p.short+'</i></button>';
+      }).join("")+'</span>'+
+    '</div>'+
+    '<div class="det"><div><div class="dl">'+
+      '<span class="st">'+esc(g.label)+'</span>'+
+      '<span><b>'+esc(span)+'</b>'+(n>1?' · '+n+' sessions':"")+(uniq(g.rows.map(function(r){return r.time;})).length===1&&r0.time?' · '+esc(r0.time):"")+'</span>'+
+      (uniq(g.rows.map(function(r){return r.room;})).length?'<span>'+esc(uniq(g.rows.map(function(r){return r.room;})).join(", "))+'</span>':"")+
+      (contact?'<span>'+esc(contact)+'</span>':"")+
+      '<div class="chk">'+PW.map(function(p){
+        return '<label class="'+(g.pw[p.k]?"done":"")+'"><input type="checkbox" class="cb" data-c="'+p.k+'" '+(g.pw[p.k]?"checked":"")+'><span>'+esc(p.label)+'</span></label>';
+      }).join("")+
+      (n>1?'<small>'+(g.mixed?"Some sessions differ. A tick here sets all "+n+" sessions in "+g.year+".":"Applies to all "+n+" sessions in "+g.year+".")+'</small>':"")+
+      '</div>'+
+      ((phone||email)?'<div class="acts">'+(phone?'<button class="ab" data-a="cphone">Copy phone</button>':"")+(email?'<button class="ab" data-a="cemail">Copy email</button>':"")+'</div>':"")+
+      '<div class="acts"><button class="ab" data-a="sheet">Show in sheet</button></div>'+
+    '</div></div></div>';
+  el.querySelector(".row").onclick = function(){
+    state.open = state.open===k ? null : k;
+    Array.prototype.forEach.call(document.querySelectorAll(".item.open"), function(o){ if(o!==el) o.classList.remove("open"); });
+    el.classList.toggle("open", state.open===k);
+  };
+  Array.prototype.forEach.call(el.querySelectorAll(".tk"), function(b){ b.onclick=function(e){ e.stopPropagation(); pwTick(g, b.dataset.p, !g.pw[b.dataset.p]); }; });
+  Array.prototype.forEach.call(el.querySelectorAll(".chk input"), function(c){ c.onchange=function(){ pwTick(g, c.dataset.c, c.checked); }; });
+  el.querySelector('[data-a=sheet]').onclick = function(){ selectInSheet(g.rows[0]); };
+  var cp = el.querySelector('[data-a=cphone]'); if (cp) cp.onclick = function(){ copyText(phoneText(phone), cp); };
+  var ce = el.querySelector('[data-a=cemail]'); if (ce) ce.onclick = function(){ copyText(email, ce); };
+  return el;
+}
+function pwTick(g, pk, on){
+  var p = PW.filter(function(x){return x.k===pk;})[0];
+  var targets = g.rows.filter(function(r){ return r.pw[pk]!==on; });
+  if (!targets.length) return;
+  runCols(targets, g.hirer+": "+p.short+(on?" ✓":" cleared")+(g.rows.length>1?" · "+targets.length+" session"+(targets.length>1?"s":""):""),
+    [{col:p.col, fn:function(){return on;}}]);
+}
+
+function setupCard(){
+  var missing = PW.filter(function(p){ return !(p.col in state.idx); });
+  var d = document.createElement("div"); d.className="setup";
+  d.innerHTML = '<b>One-time setup</b>The venue hire view keeps its ticks in the register, like Sent and Paid. '+
+    'It needs '+missing.length+' new column'+(missing.length>1?"s":"")+' at the end of the table: '+
+    missing.map(function(p){return "<b style=\"display:inline;font-size:13px\">"+esc(p.col)+"</b>";}).join(", ")+
+    '. Nothing else in the sheet moves, and every existing row starts unticked.'+
+    '<div class="actions"><button class="btn" id="pwAdd">Add the columns</button></div>';
+  d.querySelector("#pwAdd").onclick = function(){
+    var btn = this; btn.disabled = true; state.busy = true;
+    Excel.run(function(ctx){
+      var t = ctx.workbook.tables.getItem(TABLE);
+      var cols = missing.map(function(p){ return t.columns.add(null, null, p.col); });
+      return ctx.sync().then(function(){
+        var bodies = cols.map(function(c){ return c.getDataBodyRange().load("rowCount"); });
+        return ctx.sync().then(function(){
+          bodies.forEach(function(rng){ var v=[]; for (var i=0;i<rng.rowCount;i++) v.push([false]);
+            rng.values = v; rng.format.horizontalAlignment = "Center"; });
+          return ctx.sync();
+        });
+      });
+    }).then(function(){ state.busy=false; return load(); })
+      .then(function(){ toast("Paperwork columns added"); })
+      .catch(function(e){ state.busy=false; btn.disabled=false; showErr(e.message||String(e)); });
+  };
+  return d;
+}
+$("vhBtn").onclick = function(){
+  state.vh = !state.vh; store.set("hireTracker.vh", state.vh?"1":"0");
+  state.open = null; state.sel = {};
+  if (state.selecting){ state.selecting=false; $("selBtn").setAttribute("aria-pressed","false"); $("selBtn").textContent="Select"; }
+  render();
+};
 
 /* one tap on a row's S / P */
 function quickTick(r, which){
@@ -493,6 +671,7 @@ $("pasteAdd").onclick = function(){
         // only the three fee columns become numbers; everything else (phone numbers!) stays text
         var num = k>=9 && /^-?\d+(\.\d+)?$/.test(v.trim()); row[ci] = num ? +v.trim() : v; });
       [COL.dSent,COL.dPaid,COL.bSent,COL.bPaid,COL.cxl].forEach(function(c){ row[I[c]] = false; });
+      PW.forEach(function(p){ if (p.col in I) row[I[p.col]] = false; });
       row[I[COL.status]] = null;
       return row;
     });
@@ -517,7 +696,7 @@ $("pasteAdd").onclick = function(){
 Office.onReady(function(info){
   if (!info || !info.host) { // opened as a plain web page: nothing to show, and no data to reach
     document.querySelector("main").innerHTML = '<div class="outside"><b>Hire Tracker</b>This panel only works inside the venue hire register in Excel. It holds no data of its own.</div>';
-    document.querySelector(".seg").hidden = true; $("selBtn").hidden = true; $("addBtn").hidden = true; return;
+    document.querySelector(".seg").hidden = true; $("selBtn").hidden = true; $("addBtn").hidden = true; $("vhBtn").hidden = true; return;
   }
   try{ var th = Office.context.officeTheme; if (th && th.bodyBackgroundColor){
     var hex=th.bodyBackgroundColor.replace("#",""); var lum=(parseInt(hex.substr(0,2),16)*299+parseInt(hex.substr(2,2),16)*587+parseInt(hex.substr(4,2),16)*114)/1000;
